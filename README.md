@@ -24,4 +24,4 @@ Installeren op telefoon: open de app via HTTPS (bijv. na deployen op Vercel) →
 ## Online zetten (GitHub Pages)
 
 Bij elke push naar `main` bouwt `.github/workflows/deploy.yml` een statische export (`npm run export`) en publiceert die op
-`https://<gebruikersnaam>.github.io/<repo>/`. Zet in de repo onder **Settings → Pages → Source** de optie **GitHub Actions** aan.
+`https://<gebruikersnaam>.github.io/<repo>/`. De workflow publiceert naar de branch `gh-pages`; GitHub Pages serveert die branch.
