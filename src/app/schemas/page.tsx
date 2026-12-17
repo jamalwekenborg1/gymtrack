@@ -3,48 +3,55 @@
 import Link from "next/link";
 import { Suspense, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, ChevronRight, CalendarCheck, Zap, Pencil } from "lucide-react";
+import { Plus, ChevronRight, CalendarCheck } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import Loading from "@/components/Loading";
+import TrainingCard from "@/components/TrainingCard";
 import { useStore } from "@/lib/store";
-import { SPLIT_NAME } from "@/lib/programs";
-import { LEVEL_NAME } from "@/lib/exercises";
-import type { Program } from "@/lib/types";
+import { CATEGORY_LABEL, isWorkout, programCategory } from "@/lib/programs";
+import type { ProgramCategory } from "@/lib/types";
 
-const FILTERS = [
-  { id: "alle", label: "Alle" },
-  { id: "mijn", label: "Mijn schema's" },
-  { id: "beginner", label: "Beginner" },
-  { id: "gemiddeld", label: "Gemiddeld" },
-  { id: "gevorderd", label: "Gevorderd" },
-  { id: "ppl", label: "Push/Pull/Legs" },
-  { id: "upper-lower", label: "Upper/Lower" },
-  { id: "full-body", label: "Full Body" },
-  { id: "voetbal", label: "Voetbal" },
+type Tab = "workouts" | "programmas" | "mijn";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "workouts", label: "Workouts" },
+  { id: "programmas", label: "Programma's" },
+  { id: "mijn", label: "Mijn trainingen" },
 ];
+const CATS: ProgramCategory[] = ["fitness", "thuis", "sport"];
+const DAYS = [2, 3, 4, 5] as const;
 
-function Programs() {
+function Trainings() {
   const { state, hydrated, allPrograms } = useStore();
   const params = useSearchParams();
   const router = useRouter();
-  const filter = params.get("filter") ?? "alle";
+
+  // Oude links (?filter=voetbal / ?filter=mijn) blijven werken
+  const legacy = params.get("filter");
+  const tab: Tab = (params.get("tab") as Tab) ?? (legacy === "mijn" ? "mijn" : legacy ? "programmas" : "workouts");
+  const cat = (params.get("cat") as ProgramCategory | null) ?? (legacy === "voetbal" ? "sport" : null);
+  const days = Number(params.get("dagen")) || null;
+
+  const go = (next: { tab?: Tab; cat?: ProgramCategory | null; dagen?: number | null }) => {
+    const sp = new URLSearchParams();
+    const t = next.tab ?? tab;
+    sp.set("tab", t);
+    const c = next.cat === undefined ? cat : next.cat;
+    const d = next.dagen === undefined ? days : next.dagen;
+    if (c && t !== "mijn") sp.set("cat", c);
+    if (d && t === "programmas") sp.set("dagen", String(d));
+    router.replace(`/schemas?${sp.toString()}`, { scroll: false });
+  };
 
   const list = useMemo(() => {
-    return allPrograms.filter((p) => {
-      switch (filter) {
-        case "alle":
-          return true;
-        case "mijn":
-          return p.custom;
-        case "beginner":
-        case "gemiddeld":
-        case "gevorderd":
-          return p.level === filter && p.split !== "voetbal";
-        default:
-          return p.split === filter;
-      }
-    });
-  }, [allPrograms, filter]);
+    if (tab === "mijn") return allPrograms.filter((p) => p.custom);
+    return allPrograms.filter(
+      (p) =>
+        !p.custom &&
+        (tab === "workouts" ? isWorkout(p) : !isWorkout(p)) &&
+        (!cat || programCategory(p) === cat) &&
+        (!days || (days === 5 ? p.daysPerWeek >= 5 : p.daysPerWeek === days))
+    );
+  }, [allPrograms, tab, cat, days]);
 
   if (!hydrated) return <Loading />;
   const active = allPrograms.find((p) => p.id === state.activeProgramId);
@@ -52,53 +59,75 @@ function Programs() {
   return (
     <main>
       <PageHeader
-        title="Schema's"
-        subtitle="Programma's en eigen trainingsschema's"
+        title="Trainingen"
         action={
           <Link href="/schemas/bewerk?id=nieuw" className="flex items-center gap-1 rounded-full bg-lime px-3 py-2 text-sm font-bold text-black active:scale-95">
             <Plus className="h-4 w-4" strokeWidth={3} /> Nieuw
           </Link>
         }
       />
-      <div className="px-4">
-        {active && (
-          <Link href={`/schemas/bekijk?id=${active.id}`} className="mb-4 flex items-center gap-3 rounded-2xl border border-lime/40 bg-lime/10 p-4">
-            <CalendarCheck className="h-6 w-6 text-lime" />
+      <div className="space-y-4 px-4 pb-4">
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1" role="tablist">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => go({ tab: t.id, dagen: null })}
+              className={`rounded-lg py-2 text-[13px] font-semibold transition ${tab === t.id ? "bg-lime text-black" : "text-muted"}`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab !== "mijn" && (
+          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+            <button className="chip" data-active={!cat} onClick={() => go({ cat: null })}>
+              Alles
+            </button>
+            {CATS.map((c) => (
+              <button key={c} className="chip" data-active={cat === c} onClick={() => go({ cat: c })}>
+                {CATEGORY_LABEL[c]}
+              </button>
+            ))}
+            {tab === "programmas" && <span className="mx-1 w-px shrink-0 bg-line" aria-hidden />}
+            {tab === "programmas" &&
+              DAYS.map((d) => (
+                <button key={d} className="chip" data-active={days === d} onClick={() => go({ dagen: days === d ? null : d })}>
+                  {d === 5 ? "5+ dagen" : `${d} dagen`}
+                </button>
+              ))}
+          </div>
+        )}
+
+        {tab === "programmas" && active && (
+          <Link href="/planning" className="flex items-center gap-3 rounded-2xl border border-lime/40 bg-lime/10 p-3.5">
+            <CalendarCheck className="h-5 w-5 text-lime" />
             <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-bold uppercase tracking-widest text-lime">Actief schema</div>
+              <div className="text-xs text-lime">Actief programma</div>
               <div className="truncate font-semibold">{active.name}</div>
             </div>
             <ChevronRight className="h-5 w-5 text-lime" />
           </Link>
         )}
 
-        <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              className="chip"
-              data-active={filter === f.id}
-              onClick={() => router.replace(f.id === "alle" ? "/schemas" : `/schemas?filter=${f.id}`, { scroll: false })}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-
-        {filter === "mijn" && list.length === 0 && (
+        {tab === "mijn" && list.length === 0 && (
           <div className="card p-6 text-center">
-            <p className="font-semibold">Nog geen eigen schema&apos;s</p>
-            <p className="mt-1 text-sm text-muted">Stel je eigen schema samen of kopieer een bestaand programma en pas het aan.</p>
+            <p className="font-semibold">Nog geen eigen trainingen</p>
+            <p className="mt-1 text-sm text-muted">Stel zelf een training samen, of open een workout en kies &apos;Kopiëren &amp; aanpassen&apos;.</p>
             <Link href="/schemas/bewerk?id=nieuw" className="btn-primary mt-4">
-              <Plus className="h-4 w-4" /> Schema maken
+              <Plus className="h-4 w-4" /> Training maken
             </Link>
           </div>
         )}
 
+        {tab !== "mijn" && list.length === 0 && <p className="py-8 text-center text-sm text-muted">Geen trainingen voor deze filters.</p>}
+
         <ul className="space-y-3">
           {list.map((p) => (
             <li key={p.id}>
-              <ProgramCard p={p} active={p.id === state.activeProgramId} />
+              <TrainingCard p={p} active={p.id === state.activeProgramId} />
             </li>
           ))}
         </ul>
@@ -107,43 +136,10 @@ function Programs() {
   );
 }
 
-function ProgramCard({ p, active }: { p: Program; active: boolean }) {
-  const exCount = p.days.reduce((a, d) => a + d.exercises.length, 0);
-  return (
-    <Link
-      href={`/schemas/bekijk?id=${p.id}`}
-      className={`block overflow-hidden rounded-2xl border p-4 active:scale-[0.99] ${
-        p.split === "voetbal" ? "border-line bg-[linear-gradient(135deg,#1a2608,#131316_55%)]" : "card"
-      } ${active ? "!border-lime" : ""}`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          <span className="rounded-md bg-lime px-1.5 py-0.5 text-[10px] font-bold uppercase text-black">{LEVEL_NAME[p.level]}</span>
-          <span className="rounded-md bg-surface-3 px-1.5 py-0.5 text-[10px] font-bold uppercase text-soft">{SPLIT_NAME[p.split]}</span>
-          {p.custom && (
-            <span className="flex items-center gap-1 rounded-md bg-surface-3 px-1.5 py-0.5 text-[10px] font-bold uppercase text-lime">
-              <Pencil className="h-2.5 w-2.5" /> Eigen
-            </span>
-          )}
-        </div>
-        {p.split === "voetbal" && <Zap className="h-5 w-5 text-lime" />}
-      </div>
-      <h3 className="mt-2 font-display text-2xl font-bold uppercase italic leading-tight">{p.name}</h3>
-      <p className="mt-1 line-clamp-2 text-sm text-muted">{p.description || "Eigen trainingsschema"}</p>
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 whitespace-nowrap text-xs font-semibold text-soft">
-        <span>{p.daysPerWeek}× per week</span>
-        <span>{p.days.length} trainingsdagen</span>
-        <span>{exCount} oefeningen</span>
-        {p.weeks && <span>{p.weeks} weken</span>}
-      </div>
-    </Link>
-  );
-}
-
 export default function Page() {
   return (
     <Suspense>
-      <Programs />
+      <Trainings />
     </Suspense>
   );
 }

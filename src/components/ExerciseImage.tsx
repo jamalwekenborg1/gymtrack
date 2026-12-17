@@ -1,5 +1,4 @@
 import type { Exercise, Muscle } from "@/lib/types";
-import { Dumbbell, Zap, Timer, HeartPulse, PersonStanding } from "lucide-react";
 
 type Shape =
   | { t: "e"; cx: number; cy: number; rx: number; ry: number; rot?: number }
@@ -34,6 +33,14 @@ const FRONT: Partial<Record<Muscle, Shape[]>> = {
   calves: [
     { t: "e", cx: 42, cy: 162, rx: 4.6, ry: 14 },
     { t: "e", cx: 58, cy: 162, rx: 4.6, ry: 14 },
+  ],
+  hipflexors: [
+    { t: "e", cx: 43, cy: 99, rx: 4.5, ry: 4 },
+    { t: "e", cx: 57, cy: 99, rx: 4.5, ry: 4 },
+  ],
+  adductors: [
+    { t: "e", cx: 46.5, cy: 116, rx: 2.8, ry: 11 },
+    { t: "e", cx: 53.5, cy: 116, rx: 2.8, ry: 11 },
   ],
 };
 
@@ -125,11 +132,51 @@ function Figure({
   );
 }
 
-const ICON = {
-  explosiviteit: Zap,
-  snelheid: Timer,
-  conditie: HeartPulse,
-};
+export function MuscleMap({
+  id,
+  primary,
+  secondary,
+  variant = "thumb",
+  className = "",
+  label,
+}: {
+  id: string;
+  primary: Muscle[];
+  secondary: Muscle[];
+  variant?: "thumb" | "hero";
+  className?: string;
+  label: string;
+}) {
+  const uid = `${id}-${variant}`.replace(/[^a-zA-Z0-9-]/g, "");
+  const all = [...primary, ...secondary];
+  const frontScore = primary.filter((m) => FRONT_SET.has(m) && !BACK_SET.has(m)).length;
+  const backScore = primary.filter((m) => BACK_SET.has(m) && !FRONT_SET.has(m)).length;
+  const showFront = variant === "hero" || frontScore >= backScore;
+  const showBack = variant === "hero" || backScore > frontScore;
+  const both = showFront && showBack;
+  const width = both ? 220 : 100;
+  return (
+    <div
+      className={`relative overflow-hidden bg-[radial-gradient(120%_90%_at_50%_0%,#1c240c_0%,#131316_55%,#0e0e11_100%)] ${className}`}
+      aria-label={label}
+      role="img"
+    >
+      <svg viewBox={`0 0 ${width} 190`} className="h-full w-full" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id={`glow-${uid}`} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2.2" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        {showFront && <Figure map={FRONT} primary={primary} secondary={all} offsetX={0} id={uid} />}
+        {showBack && <Figure map={BACK} primary={primary} secondary={all} offsetX={both ? 120 : 0} id={uid} />}
+      </svg>
+    </div>
+  );
+}
 
 export default function ExerciseImage({
   exercise,
@@ -140,48 +187,14 @@ export default function ExerciseImage({
   variant?: "thumb" | "hero";
   className?: string;
 }) {
-  const id = `${exercise.id}-${variant}`;
-  const all = [...exercise.primary, ...exercise.secondary];
-  const frontScore = exercise.primary.filter((m) => FRONT_SET.has(m) && !BACK_SET.has(m)).length;
-  const backScore = exercise.primary.filter((m) => BACK_SET.has(m) && !FRONT_SET.has(m)).length;
-  const showFront = variant === "hero" || frontScore >= backScore;
-  const showBack = variant === "hero" || backScore > frontScore;
-  const both = showFront && showBack;
-  const width = both ? 220 : 100;
-  const Badge = exercise.category === "voetbal" ? ICON[exercise.group as keyof typeof ICON] ?? Zap : exercise.tracking === "reps" || exercise.tracking === "time" ? PersonStanding : Dumbbell;
-
   return (
-    <div
-      className={`relative overflow-hidden bg-[radial-gradient(120%_90%_at_50%_0%,#1f2a0a_0%,#131316_55%,#0e0e11_100%)] ${className}`}
-      aria-label={`Afbeelding: spiergroepen voor ${exercise.name}`}
-      role="img"
-    >
-      <svg viewBox={`0 0 ${width} 190`} className="h-full w-full" preserveAspectRatio="xMidYMid meet">
-        <defs>
-          <filter id={`glow-${id}`} x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="2.2" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        {showFront && <Figure map={FRONT} primary={exercise.primary} secondary={all} offsetX={0} id={id} />}
-        {showBack && <Figure map={BACK} primary={exercise.primary} secondary={all} offsetX={both ? 120 : 0} id={id} />}
-        {variant === "hero" && (
-          <g fontSize="8" fill="#8b8b94" fontFamily="sans-serif" textAnchor="middle" letterSpacing="1">
-            <text x={50} y={189}>VOOR</text>
-            <text x={170} y={189}>ACHTER</text>
-          </g>
-        )}
-      </svg>
-      <div
-        className={`absolute flex items-center justify-center rounded-full bg-lime text-black ${
-          variant === "hero" ? "right-3 top-3 h-9 w-9" : "bottom-1 right-1 h-4 w-4"
-        }`}
-      >
-        <Badge className={variant === "hero" ? "h-5 w-5" : "h-2.5 w-2.5"} strokeWidth={2.5} />
-      </div>
-    </div>
+    <MuscleMap
+      id={exercise.id}
+      primary={exercise.primary}
+      secondary={exercise.secondary}
+      variant={variant}
+      className={className}
+      label={`Afbeelding: spiergroepen voor ${exercise.name}`}
+    />
   );
 }

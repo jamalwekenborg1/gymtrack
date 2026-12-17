@@ -12,9 +12,12 @@ export type Muscle =
   | "lowerback"
   | "glutes"
   | "hamstrings"
-  | "calves";
+  | "calves"
+  | "adductors"
+  | "hipflexors";
 
-export type Category = "kracht" | "voetbal";
+/** "voetbal" = sportperformance (snelheid, explosiviteit, conditie) */
+export type Category = "kracht" | "mobiliteit" | "voetbal";
 
 export type GroupId =
   | "borst"
@@ -24,6 +27,7 @@ export type GroupId =
   | "benen"
   | "billen"
   | "core"
+  | "mobiliteit"
   | "explosiviteit"
   | "snelheid"
   | "conditie";
@@ -47,7 +51,25 @@ export interface Exercise {
   description: string;
   technique: string[];
   tips: string[];
+  /** Afgeleide materiaalcategorieën voor filters */
+  gear: Gear[];
+  /** Ids van vergelijkbare oefeningen (zelfde spieren/patroon) */
+  alternatives: string[];
 }
+
+export type Gear =
+  | "lichaamsgewicht"
+  | "dumbbells"
+  | "barbell"
+  | "kettlebell"
+  | "kabel"
+  | "machine"
+  | "bank"
+  | "elastiek"
+  | "stang"
+  | "bal"
+  | "veld"
+  | "overig";
 
 export interface ProgramExercise {
   exerciseId: string;
@@ -65,9 +87,16 @@ export interface ProgramDay {
 
 export type Split = "ppl" | "upper-lower" | "full-body" | "voetbal" | "custom";
 
+export type ProgramCategory = "fitness" | "thuis" | "sport";
+
 export interface Program {
   id: string;
   name: string;
+  /** "workout" = losse kant-en-klare training (1 dag), anders meerdaags programma */
+  kind?: "program" | "workout";
+  category?: ProgramCategory;
+  /** Geschatte duur in minuten (workouts) */
+  duration?: number;
   level: Level;
   split: Split;
   daysPerWeek: number;
@@ -102,6 +131,8 @@ export interface ActiveWorkout {
   dayId?: string;
   exercises: WorkoutExercise[];
   note?: string;
+  /** Index van de oefening die in de workoutmodus open staat */
+  current?: number;
 }
 
 export interface LoggedSet {
@@ -170,4 +201,5 @@ export interface AppState {
   activeWorkout: ActiveWorkout | null;
   history: WorkoutLog[];
   rest: RestTimer | null;
+  favorites: string[];
 }

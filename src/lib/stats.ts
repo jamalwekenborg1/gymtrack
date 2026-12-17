@@ -3,7 +3,11 @@ import { getExercise } from "./exercises";
 import { startOfWeek } from "./utils";
 
 /** Oefeningen met tijdregistratie waarbij een lagere tijd beter is (sprints/agility-tests). */
-export const LOWER_IS_BETTER = new Set(["sprint-20m", "flying-sprint", "t-drill", "shuttle-5-10-5"]);
+export const LOWER_IS_BETTER = new Set([
+  "sprint-20m", "flying-sprint", "t-drill", "shuttle-5-10-5",
+  "sprint-10m", "sprint-40m", "resisted-sprint", "hill-sprint", "reaction-sprint",
+  "zigzag-cones", "illinois-agility", "rowing-2k",
+]);
 
 export function e1rm(weight: number, reps: number): number {
   if (weight <= 0 || reps <= 0) return 0;
@@ -196,4 +200,13 @@ export function weeklyVolume(history: WorkoutLog[], weeks = 8): { week: number; 
     out.push({ week: ws.getTime(), volume: logs.reduce((a, l) => a + logVolume(l), 0), count: logs.length });
   }
   return out;
+}
+
+/** Laatste sessie waarin deze oefening is uitgevoerd (datum + sets). */
+export function lastSessionFor(history: WorkoutLog[], exerciseId: string): { date: number; sets: LoggedSet[] } | null {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const e = history[i].exercises.find((x) => x.exerciseId === exerciseId);
+    if (e && e.sets.length) return { date: history[i].startedAt, sets: e.sets };
+  }
+  return null;
 }

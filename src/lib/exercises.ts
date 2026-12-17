@@ -1,4 +1,6 @@
-import type { Exercise, GroupId, Category, Muscle, Level, Tracking } from "./types";
+import type { Exercise, GroupId, Category, Muscle, Level, Tracking, Gear } from "./types";
+import { STRENGTH_DEFS } from "./exercises-strength";
+import { PERFORMANCE_DEFS } from "./exercises-performance";
 
 export const GROUPS: { id: GroupId; name: string; category: Category; description: string }[] = [
   { id: "borst", name: "Borst", category: "kracht", description: "Grote en kleine borstspier" },
@@ -8,6 +10,7 @@ export const GROUPS: { id: GroupId; name: string; category: Category; descriptio
   { id: "benen", name: "Benen", category: "kracht", description: "Quadriceps en kuiten" },
   { id: "billen", name: "Billen & Hamstrings", category: "kracht", description: "Gluteus en achterkant bovenbeen" },
   { id: "core", name: "Core", category: "kracht", description: "Buikspieren, obliques en stabiliteit" },
+  { id: "mobiliteit", name: "Mobiliteit", category: "mobiliteit", description: "Stretching, warming-up en foam rollen" },
   { id: "explosiviteit", name: "Explosiviteit", category: "voetbal", description: "Sprongkracht en power voor duels en kopballen" },
   { id: "snelheid", name: "Snelheid & Agility", category: "voetbal", description: "Acceleratie, topsnelheid en wendbaarheid" },
   { id: "conditie", name: "Conditie", category: "voetbal", description: "Uithoudingsvermogen en herhaald sprintvermogen" },
@@ -32,9 +35,63 @@ export const MUSCLE_NAME: Record<Muscle, string> = {
   glutes: "Bilspieren",
   hamstrings: "Hamstrings",
   calves: "Kuiten",
+  adductors: "Adductoren",
+  hipflexors: "Heupbuigers",
 };
 
-type Def = [
+export const CATEGORY_NAME: Record<Category, string> = {
+  kracht: "Kracht",
+  mobiliteit: "Mobiliteit",
+  voetbal: "Performance",
+};
+
+export const GEAR_NAME: Record<Gear, string> = {
+  lichaamsgewicht: "Lichaamsgewicht",
+  dumbbells: "Dumbbells",
+  barbell: "Barbell",
+  kettlebell: "Kettlebell",
+  kabel: "Kabel",
+  machine: "Machine",
+  bank: "Bank / box",
+  elastiek: "Elastiek",
+  stang: "Stang / ringen",
+  bal: "Medicijnbal",
+  veld: "Veld & pionnen",
+  overig: "Overig",
+};
+
+const GEAR_RULES: [Gear, RegExp][] = [
+  ["lichaamsgewicht", /lichaamsgewicht|muur|matje|deuropening|heuvel|traptree/i],
+  ["dumbbells", /dumbbell/i],
+  ["barbell", /barbell|ez-bar|stang \/|t-bar|landmine|trap bar|halterschijf|schijf/i],
+  ["kettlebell", /kettlebell/i],
+  ["kabel", /kabel|touw$/i],
+  ["machine", /machine|slee|roeiapparaat|loopband|hometrainer|air bike|stairclimber|ghd/i],
+  ["bank", /bank|box|verhoging/i],
+  ["elastiek", /elastiek|band/i],
+  ["stang", /optrekstang|dipstation|ringen|lage stang|parallettes|rek|paal/i],
+  ["bal", /medicijnbal|slam ball|fitnessbal/i],
+  ["veld", /pionnen|veld|loopladder|hordes|weg|zwembad|trap$/i],
+];
+
+/** Accessoires die geen eigen materiaalfilter nodig hebben */
+const ACCESSORY = /^(halterschijven|touw \/ stang|touw|pad|v-greep|schijven \/ wig|audio-app|partner \/ app)$/i;
+
+function gearFor(equipment: string[]): Gear[] {
+  const out = new Set<Gear>();
+  for (const e of equipment) {
+    if (ACCESSORY.test(e)) {
+      if (/touw \/ stang/i.test(e)) out.add("kabel");
+      continue;
+    }
+    let hit = false;
+    for (const [g, re] of GEAR_RULES) if (re.test(e)) { out.add(g); hit = true; }
+    if (!hit) out.add("overig");
+  }
+  return [...out];
+}
+
+export type Def = [
   id: string,
   name: string,
   group: GroupId,
@@ -403,7 +460,9 @@ const defs: Def[] = [
     ["Volgorde: benen, romp, armen.", "Registreer je tijd per interval."]],
 ];
 
-export const EXERCISES: Exercise[] = defs.map(
+const ALL_DEFS: Def[] = [...defs, ...STRENGTH_DEFS, ...PERFORMANCE_DEFS];
+
+const BASE: Omit<Exercise, "alternatives">[] = ALL_DEFS.map(
   ([id, name, group, primary, secondary, equipment, level, tracking, rest, description, technique, tips]) => ({
     id,
     name,
@@ -418,8 +477,40 @@ export const EXERCISES: Exercise[] = defs.map(
     description,
     technique,
     tips,
+    gear: gearFor(equipment),
   })
 );
+
+/** Alternatieven: zelfde categorie, overlappende primaire spieren; zelfde groep en registratietype wegen zwaarder. */
+function alternativesFor(e: Omit<Exercise, "alternatives">): string[] {
+  return BASE.filter((o) => o.id !== e.id && o.category === e.category)
+    .map((o) => {
+      const sharedP = o.primary.filter((m) => e.primary.includes(m)).length;
+      const sharedS = o.secondary.filter((m) => e.primary.includes(m) || e.secondary.includes(m)).length;
+      let score = sharedP * 3 + sharedS + (o.group === e.group ? 2 : 0) + (o.tracking === e.tracking ? 1 : 0);
+      if (sharedP === 0) score = 0;
+      return { id: o.id, score };
+    })
+    .filter((x) => x.score >= 3)
+    .sort((a, b) => b.score - a.score)
+    .filter((x, i) => x.score >= 5 || i < 2)
+    .slice(0, 6)
+    .map((x) => x.id);
+}
+
+/** Vangnet: oefeningen met overlappende spieren (eerst zelfde groep). */
+function fallbackFor(e: Omit<Exercise, "alternatives">): string[] {
+  const mine = [...e.primary, ...e.secondary];
+  return BASE.filter((o) => o.id !== e.id && [...o.primary, ...o.secondary].some((m) => mine.includes(m)))
+    .sort((x, y) => Number(y.group === e.group) - Number(x.group === e.group))
+    .slice(0, 2)
+    .map((o) => o.id);
+}
+
+export const EXERCISES: Exercise[] = BASE.map((e) => {
+  const alt = alternativesFor(e);
+  return { ...e, alternatives: alt.length ? alt : fallbackFor(e) };
+});
 
 const MAP = new Map(EXERCISES.map((e) => [e.id, e]));
 

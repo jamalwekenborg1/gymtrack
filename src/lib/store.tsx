@@ -41,6 +41,7 @@ export const DEFAULT_STATE: AppState = {
   activeWorkout: null,
   history: [],
   rest: null,
+  favorites: [],
 };
 
 const DEFAULT_SPREAD: Record<number, number[]> = {
@@ -66,6 +67,7 @@ function sanitize(raw: unknown): AppState {
     activeWorkout: r.activeWorkout ?? null,
     history: Array.isArray(r.history) ? r.history : [],
     rest: r.rest && r.rest.endsAt > Date.now() ? r.rest : null,
+    favorites: Array.isArray(r.favorites) ? r.favorites.filter((x): x is string => typeof x === "string") : [],
   };
 }
 
@@ -95,6 +97,7 @@ interface Store {
   startRest: (seconds: number, label?: string) => void;
   adjustRest: (delta: number) => void;
   stopRest: () => void;
+  toggleFavorite: (exerciseId: string) => void;
   importState: (raw: unknown) => void;
   resetAll: () => void;
 }
@@ -298,6 +301,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const stopRest = useCallback(() => setState((s) => ({ ...s, rest: null })), []);
 
+  const toggleFavorite = useCallback((exerciseId: string) => {
+    setState((s) => ({
+      ...s,
+      favorites: s.favorites.includes(exerciseId) ? s.favorites.filter((x) => x !== exerciseId) : [...s.favorites, exerciseId],
+    }));
+  }, []);
+
   const importState = useCallback((raw: unknown) => {
     setState(sanitize(raw));
   }, []);
@@ -325,6 +335,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     startRest,
     adjustRest,
     stopRest,
+    toggleFavorite,
     importState,
     resetAll,
   };

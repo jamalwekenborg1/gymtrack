@@ -118,7 +118,7 @@ export default function ProfilePage() {
     <main>
       <PageHeader
         title="Profiel"
-        subtitle="Je gegevens en trainingsdoelen"
+        back="/"
         action={
           saved ? (
             <span className="flex items-center gap-1 rounded-full bg-lime/15 px-3 py-1.5 text-xs font-bold text-lime animate-fade-in">

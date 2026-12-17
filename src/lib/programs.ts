@@ -1,21 +1,7 @@
-import type { Program, ProgramDay, Split, Level } from "./types";
-import { getExercise } from "./exercises";
+import type { Program, Split, Level, ProgramCategory } from "./types";
+import { day } from "./programHelpers";
+import { WORKOUTS, EXTRA_PROGRAMS } from "./workouts";
 
-type Row = [exerciseId: string, sets: number, reps: string, rest?: number];
-
-function day(id: string, name: string, focus: string, rows: Row[]): ProgramDay {
-  return {
-    id,
-    name,
-    focus,
-    exercises: rows.map(([exerciseId, sets, reps, rest]) => ({
-      exerciseId,
-      sets,
-      reps,
-      rest: rest ?? getExercise(exerciseId)?.rest ?? 90,
-    })),
-  };
-}
 
 export const SPLIT_NAME: Record<Split, string> = {
   ppl: "Push/Pull/Legs",
@@ -25,7 +11,7 @@ export const SPLIT_NAME: Record<Split, string> = {
   custom: "Eigen schema",
 };
 
-export const PROGRAMS: Program[] = [
+const BASE_PROGRAMS: Program[] = [
   // ─────────── BEGINNER ───────────
   {
     id: "fb-beginner",
@@ -480,6 +466,26 @@ export const PROGRAMS: Program[] = [
     ],
   },
 ];
+
+export const CATEGORY_LABEL: Record<ProgramCategory, string> = {
+  fitness: "Fitness",
+  thuis: "Thuis",
+  sport: "Sportperformance",
+};
+
+export const PROGRAMS: Program[] = [
+  ...BASE_PROGRAMS.map((p) => ({ ...p, kind: "program" as const, category: (p.split === "voetbal" ? "sport" : "fitness") as ProgramCategory })),
+  ...EXTRA_PROGRAMS,
+  ...WORKOUTS,
+];
+
+export function programCategory(p: Program): ProgramCategory {
+  return p.category ?? (p.split === "voetbal" ? "sport" : "fitness");
+}
+
+export function isWorkout(p: Program): boolean {
+  return p.kind === "workout";
+}
 
 export const LEVELS: Level[] = ["beginner", "gemiddeld", "gevorderd"];
 

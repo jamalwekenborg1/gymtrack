@@ -8,10 +8,13 @@ import PageHeader from "@/components/PageHeader";
 import Loading from "@/components/Loading";
 import Sheet from "@/components/Sheet";
 import ExerciseImage from "@/components/ExerciseImage";
+import WorkoutImage from "@/components/WorkoutImage";
+import { estimateMinutes } from "@/components/TrainingCard";
 import { useStore } from "@/lib/store";
 import { useStartWorkout } from "@/hooks/useStartWorkout";
 import { getExercise, LEVEL_NAME } from "@/lib/exercises";
-import { SPLIT_NAME } from "@/lib/programs";
+import { CATEGORY_LABEL, isWorkout, programCategory } from "@/lib/programs";
+import type { ProgramDay } from "@/lib/types";
 import { uid, WEEKDAYS, WEEKDAYS_SHORT } from "@/lib/utils";
 
 function ProgramDetail() {
@@ -49,112 +52,131 @@ function ProgramDetail() {
     setPlanOpen(true);
   };
 
+  const single = isWorkout(p) || p.days.length === 1;
+  const meta = [
+    p.custom ? "Eigen training" : CATEGORY_LABEL[programCategory(p)],
+    LEVEL_NAME[p.level],
+    isWorkout(p) ? `±${estimateMinutes(p)} min` : `${p.daysPerWeek}× per week`,
+    !isWorkout(p) && p.weeks ? `${p.weeks} weken` : null,
+  ].filter(Boolean);
+
+  const editBtn = p.custom ? (
+    <Link href={`/schemas/bewerk?id=${p.id}`} className="btn-ghost text-sm">
+      <Pencil className="h-4 w-4" /> Bewerken
+    </Link>
+  ) : (
+    <button className="btn-ghost text-sm" onClick={copy}>
+      <Copy className="h-4 w-4" /> Kopiëren & aanpassen
+    </button>
+  );
+
   return (
     <main>
-      <PageHeader title={p.name} subtitle={`${LEVEL_NAME[p.level]} · ${SPLIT_NAME[p.split]}`} back="/schemas" />
-      <div className="space-y-4 px-4">
-        <div className="card p-4">
-          <p className="text-sm leading-relaxed text-soft">{p.description || "Eigen trainingsschema."}</p>
-          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-            <Info value={`${p.daysPerWeek}×`} label="per week" />
-            <Info value={`${p.days.length}`} label="dagen" />
-            <Info value={p.weeks ? `${p.weeks}` : "–"} label="weken" />
-          </div>
+      <PageHeader title={p.name} back="/schemas" />
+      <div className="space-y-5 px-4 pb-4">
+        <WorkoutImage program={p} className="h-44 w-full rounded-3xl border border-line" />
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted">{meta.join(" · ")}</div>
+          {p.description && <p className="mt-2 text-[15px] leading-relaxed text-soft">{p.description}</p>}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {isActive ? (
-            <button className="btn-ghost text-sm" onClick={deactivateProgram}>
-              <CalendarX className="h-4 w-4" /> Deactiveren
+        {single && p.days[0] ? (
+          <>
+            <button className="btn-primary w-full py-4 text-base" onClick={() => startDay(p.id, p.days[0].id)} disabled={!p.days[0].exercises.length}>
+              <Play className="h-5 w-5 fill-current" /> Start training
             </button>
-          ) : (
-            <button className="btn-primary text-sm" onClick={openPlan} disabled={!p.days.length}>
-              <CalendarCheck className="h-4 w-4" /> Activeer & plan
-            </button>
-          )}
-          {p.custom ? (
-            <Link href={`/schemas/bewerk?id=${p.id}`} className="btn-ghost text-sm">
-              <Pencil className="h-4 w-4" /> Bewerken
-            </Link>
-          ) : (
-            <button className="btn-ghost text-sm" onClick={copy}>
-              <Copy className="h-4 w-4" /> Kopieer & pas aan
-            </button>
-          )}
-        </div>
-        {isActive && (
-          <Link href="/planning" className="flex items-center justify-between rounded-2xl border border-lime/40 bg-lime/10 p-3 text-sm">
-            <span className="flex items-center gap-2 font-semibold text-lime">
-              <CalendarCheck className="h-4 w-4" /> Actief:{" "}
-              {state.plan
-                .map((s, i) => (s?.programId === p.id ? WEEKDAYS_SHORT[i] : null))
-                .filter(Boolean)
-                .join(", ")}
-            </span>
-            <span className="text-xs text-lime">Planning aanpassen</span>
-          </Link>
-        )}
-
-        <h2 className="pt-2 font-display text-xl font-bold uppercase italic tracking-wide">Trainingsdagen</h2>
-        {p.days.length === 0 && <p className="text-sm text-muted">Dit schema heeft nog geen dagen. Bewerk het om oefeningen toe te voegen.</p>}
-        <ul className="space-y-3">
-          {p.days.map((d) => {
-            const open = expanded === d.id;
-            const sets = d.exercises.reduce((a, e) => a + e.sets, 0);
-            return (
-              <li key={d.id} className="card overflow-hidden">
-                <button className="flex w-full items-center gap-3 p-4 text-left" onClick={() => setOpenDay(open ? "__none" : d.id)}>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-display text-xl font-bold uppercase italic">{d.name}</div>
-                    <div className="text-xs text-muted">
-                      {d.focus ? `${d.focus} · ` : ""}
-                      {d.exercises.length} oefeningen · {sets} sets
-                    </div>
-                  </div>
-                  <ChevronDown className={`h-5 w-5 text-muted transition ${open ? "rotate-180" : ""}`} />
+            <div className={`grid gap-2 ${isWorkout(p) ? "grid-cols-1" : "grid-cols-2"}`}>
+              {editBtn}
+              {!isWorkout(p) &&
+                (isActive ? (
+                  <button className="btn-ghost text-sm" onClick={deactivateProgram}>
+                    <CalendarX className="h-4 w-4" /> Deactiveren
+                  </button>
+                ) : (
+                  <button className="btn-ghost text-sm" onClick={openPlan}>
+                    <CalendarCheck className="h-4 w-4" /> Inplannen
+                  </button>
+                ))}
+            </div>
+            <section>
+              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
+                {p.days[0].exercises.length} oefeningen
+              </h2>
+              <ExerciseList d={p.days[0]} />
+            </section>
+          </>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {isActive ? (
+                <button className="btn-ghost text-sm" onClick={deactivateProgram}>
+                  <CalendarX className="h-4 w-4" /> Deactiveren
                 </button>
-                {open && (
-                  <div className="border-t border-line px-4 pb-4">
-                    <ul className="divide-y divide-line">
-                      {d.exercises.map((pe, i) => {
-                        const ex = getExercise(pe.exerciseId);
-                        if (!ex) return null;
-                        return (
-                          <li key={i}>
-                            <Link href={`/bibliotheek/${ex.id}`} className="flex items-center gap-3 py-3">
-                              <ExerciseImage exercise={ex} className="h-12 w-12 shrink-0 rounded-lg" />
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-sm font-semibold">{ex.name}</div>
-                                <div className="text-xs text-muted">
-                                  {pe.sets} × {pe.reps} · rust {pe.rest}s
-                                </div>
-                              </div>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <button className="btn-primary mt-2 w-full text-sm" onClick={() => startDay(p.id, d.id)} disabled={!d.exercises.length}>
-                      <Play className="h-4 w-4 fill-current" /> Start {d.name}
-                    </button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+              ) : (
+                <button className="btn-primary text-sm" onClick={openPlan} disabled={!p.days.length}>
+                  <CalendarCheck className="h-4 w-4" /> Activeer & plan
+                </button>
+              )}
+              {editBtn}
+            </div>
+            {isActive && (
+              <Link href="/planning" className="flex items-center justify-between rounded-2xl border border-lime/40 bg-lime/10 p-3 text-sm">
+                <span className="font-semibold text-lime">
+                  Actief:{" "}
+                  {state.plan
+                    .map((s, i) => (s?.programId === p.id ? WEEKDAYS_SHORT[i] : null))
+                    .filter(Boolean)
+                    .join(", ") || "geen dagen gepland"}
+                </span>
+                <span className="text-xs text-lime">Planning aanpassen</span>
+              </Link>
+            )}
+
+            <section>
+              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">{p.days.length} trainingsdagen</h2>
+              {p.days.length === 0 && <p className="text-sm text-muted">Nog geen dagen. Bewerk de training om oefeningen toe te voegen.</p>}
+              <ul className="space-y-3">
+                {p.days.map((d) => {
+                  const open = expanded === d.id;
+                  return (
+                    <li key={d.id} className="card overflow-hidden">
+                      <button className="flex w-full items-center gap-3 p-4 text-left" onClick={() => setOpenDay(open ? "__none" : d.id)} aria-expanded={open}>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold">{d.name}</div>
+                          <div className="text-xs text-muted">
+                            {d.focus ? `${d.focus} · ` : ""}
+                            {d.exercises.length} oefeningen
+                          </div>
+                        </div>
+                        <ChevronDown className={`h-5 w-5 text-muted transition ${open ? "rotate-180" : ""}`} />
+                      </button>
+                      {open && (
+                        <div className="border-t border-line px-4 pb-4">
+                          <ExerciseList d={d} />
+                          <button className="btn-primary mt-2 w-full text-sm" onClick={() => startDay(p.id, d.id)} disabled={!d.exercises.length}>
+                            <Play className="h-4 w-4 fill-current" /> Start {d.name}
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </>
+        )}
 
         {p.custom && (
           <button
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-danger/40 py-3 text-sm font-semibold text-danger"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-danger/40 py-3 text-sm font-semibold text-danger"
             onClick={() => {
-              if (window.confirm(`Schema "${p.name}" definitief verwijderen?`)) {
+              if (window.confirm(`Training "${p.name}" definitief verwijderen?`)) {
                 deleteProgram(p.id);
-                router.push("/schemas");
+                router.push("/schemas?tab=mijn");
               }
             }}
           >
-            <Trash2 className="h-4 w-4" /> Schema verwijderen
+            <Trash2 className="h-4 w-4" /> Verwijderen
           </button>
         )}
       </div>
@@ -201,12 +223,27 @@ function ProgramDetail() {
   );
 }
 
-function Info({ value, label }: { value: string; label: string }) {
+function ExerciseList({ d }: { d: ProgramDay }) {
   return (
-    <div className="rounded-xl bg-surface-2 py-2">
-      <div className="font-display text-2xl font-bold">{value}</div>
-      <div className="text-[11px] text-muted">{label}</div>
-    </div>
+    <ul className="divide-y divide-line">
+      {d.exercises.map((pe, i) => {
+        const ex = getExercise(pe.exerciseId);
+        if (!ex) return null;
+        return (
+          <li key={i}>
+            <Link href={`/bibliotheek/${ex.id}`} className="flex items-center gap-3 py-2.5">
+              <ExerciseImage exercise={ex} className="h-12 w-12 shrink-0 rounded-lg" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-semibold">{ex.name}</div>
+                <div className="text-xs text-muted">
+                  {pe.sets} × {pe.reps} · rust {pe.rest} s
+                </div>
+              </div>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

@@ -19,7 +19,7 @@ const display = Barlow_Condensed({
 
 export const metadata: Metadata = {
   title: "GymTrack",
-  description: "Jouw premium fitness- en voetbalperformance tracker.",
+  description: "Trainingen, oefeningen en progressie voor fitness, thuis en sportperformance.",
   applicationName: "GymTrack",
   manifest: `${BASE}/manifest.webmanifest`,
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "GymTrack" },

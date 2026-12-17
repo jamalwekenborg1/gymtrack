@@ -6,9 +6,9 @@ export const dynamic = "force-static";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: `${BASE}/`,
-    name: "GymTrack – Fitness & Voetbal Performance",
+    name: "GymTrack – Fitness & Performance",
     short_name: "GymTrack",
-    description: "Train slimmer: schema's, sets, rusttimer, progressie en voetbalperformance.",
+    description: "Workouts, 250+ oefeningen, workoutmodus met rusttimer en progressie.",
     start_url: `${BASE}/`,
     scope: `${BASE}/`,
     display: "standalone",

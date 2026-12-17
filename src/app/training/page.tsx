@@ -9,7 +9,6 @@ import {
   Check,
   Timer,
   Trash2,
-  MoreVertical,
   ArrowUp,
   ArrowDown,
   Trophy,
@@ -19,6 +18,14 @@ import {
   Dumbbell,
   Clock,
   ClipboardList,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ListOrdered,
+  ArrowLeftRight,
+  MoreHorizontal,
+  Info,
+  History,
 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useStartWorkout } from "@/hooks/useStartWorkout";
@@ -27,8 +34,8 @@ import Sheet from "@/components/Sheet";
 import ExercisePicker from "@/components/ExercisePicker";
 import ExerciseImage from "@/components/ExerciseImage";
 import { getExercise } from "@/lib/exercises";
-import { detectPRs, lastSetsFor, logVolume, logSetCount, type NewPR } from "@/lib/stats";
-import { formatDuration, formatNumber, parseNum, uid, weekdayIndex, formatClock } from "@/lib/utils";
+import { detectPRs, lastSetsFor, lastSessionFor, logVolume, logSetCount, type NewPR } from "@/lib/stats";
+import { formatDuration, formatNumber, parseNum, uid, weekdayIndex, formatClock, formatDate } from "@/lib/utils";
 import type { WorkoutExercise, WorkoutLog } from "@/lib/types";
 
 const REST_PRESETS = [30, 45, 60, 90, 120, 150, 180, 240];
@@ -56,10 +63,7 @@ function StartScreen() {
 
   return (
     <main className="safe-top px-4 pt-5">
-      <h1 className="font-display text-[34px] font-bold uppercase italic leading-none tracking-wide">
-        Klaar om te <span className="text-lime">trainen?</span>
-      </h1>
-      <p className="mt-1 text-sm text-muted">Start je geplande training, een programmadag of een vrije training.</p>
+      <h1 className="font-display text-[32px] font-bold uppercase italic leading-none tracking-wide">Training starten</h1>
 
       {todayDay && todayProg && (
         <button
@@ -99,7 +103,7 @@ function StartScreen() {
       {active && (
         <section className="mt-6">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="font-display text-xl font-bold uppercase italic tracking-wide">{active.name}</h2>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">{active.name}</h2>
             <Link href={`/schemas/bekijk?id=${active.id}`} className="text-sm font-semibold text-lime">
               Bekijk
             </Link>
@@ -124,10 +128,8 @@ function StartScreen() {
 
       <Link href="/schemas" className="card mt-6 flex items-center gap-3 p-4">
         <ClipboardList className="h-6 w-6 text-lime" />
-        <div className="flex-1">
-          <div className="font-semibold">{active ? "Ander schema kiezen" : "Kies een trainingsschema"}</div>
-          <div className="text-xs text-muted">Beginner tot gevorderd · PPL · Upper/Lower · Full Body · Voetbal</div>
-        </div>
+        <div className="flex-1 font-semibold">Kies een workout of programma</div>
+        <ChevronRight className="h-5 w-5 text-muted" />
       </Link>
 
       <RestSheet open={restOpen} onClose={() => setRestOpen(false)} />
@@ -196,44 +198,65 @@ function firstNumber(s?: string): number | null {
   return m ? Number(m[0].replace(",", ".")) : null;
 }
 
-function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: NewPR[]) => void }) {
-  const { state, updateWorkout, finishWorkout, discardWorkout, startRest } = useStore();
-  const router = useRouter();
-  const w = state.activeWorkout!;
+function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(() => Date.now());
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [restOpen, setRestOpen] = useState(false);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState<string | null>(null);
-
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+  return <span className="tabular-nums">{formatDuration((now - since) / 1000)}</span>;
+}
 
-  const prevSets = useMemo(() => {
-    const m: Record<string, ReturnType<typeof lastSetsFor>> = {};
-    for (const e of w.exercises) m[e.exerciseId] = lastSetsFor(state.history, e.exerciseId);
-    return m;
-  }, [w.exercises, state.history]);
+function newSets(exerciseId: string, history: WorkoutLog[], count: number) {
+  const last = lastSetsFor(history, exerciseId);
+  return Array.from({ length: Math.max(count, 1) }, (_, i) => {
+    const p = last?.[Math.min(i, (last?.length ?? 1) - 1)];
+    return { id: uid(), weight: p && p.weight > 0 ? p.weight : null, reps: p?.reps ?? null, done: false };
+  });
+}
+
+function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: NewPR[]) => void }) {
+  const { state, updateWorkout, finishWorkout, discardWorkout, startRest } = useStore();
+  const router = useRouter();
+  const w = state.activeWorkout!;
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [restOpen, setRestOpen] = useState(false);
+  const [overviewOpen, setOverviewOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [techOpen, setTechOpen] = useState(false);
+  const [invalid, setInvalid] = useState<string | null>(null);
+
+  const count = w.exercises.length;
+  const idx = Math.max(0, Math.min(w.current ?? 0, count - 1));
+  const we = w.exercises[idx];
+  const ex = we ? getExercise(we.exerciseId) : undefined;
+
+  const last = useMemo(() => (we ? lastSessionFor(state.history, we.exerciseId) : null), [we, state.history]);
+  const prev = last?.sets ?? null;
 
   const total = w.exercises.reduce((a, e) => a + e.sets.length, 0);
   const done = w.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0);
 
+  const goTo = (i: number) => {
+    updateWorkout((x) => ({ ...x, current: Math.max(0, Math.min(i, x.exercises.length - 1)) }));
+    window.scrollTo({ top: 0 });
+  };
+
   const updateExercise = (exId: string, fn: (e: WorkoutExercise) => WorkoutExercise) =>
     updateWorkout((x) => ({ ...x, exercises: x.exercises.map((e) => (e.id === exId ? fn(e) : e)) }));
 
-  const toggleSet = (we: WorkoutExercise, setIdx: number) => {
+  const toggleSet = (setIdx: number) => {
+    if (!we) return;
     const s = we.sets[setIdx];
-    const ex = getExercise(we.exerciseId);
     if (s.done) {
       updateExercise(we.id, (e) => ({ ...e, sets: e.sets.map((x, i) => (i === setIdx ? { ...x, done: false } : x)) }));
       return;
     }
-    const prev = prevSets[we.exerciseId]?.[setIdx];
+    const p = prev?.[setIdx];
     const before = we.sets[setIdx - 1];
-    const reps = s.reps ?? before?.reps ?? prev?.reps ?? firstNumber(we.targetReps);
-    const weight = ex?.tracking === "time" ? 0 : s.weight ?? before?.weight ?? (prev && prev.weight > 0 ? prev.weight : null);
+    const reps = s.reps ?? before?.reps ?? p?.reps ?? firstNumber(we.targetReps);
+    const weight = ex?.tracking === "time" ? 0 : s.weight ?? before?.weight ?? (p && p.weight > 0 ? p.weight : null);
     if (!reps || reps <= 0 || (ex?.tracking === "weight" && (weight === null || weight < 0))) {
       setInvalid(s.id);
       setTimeout(() => setInvalid(null), 1200);
@@ -244,7 +267,9 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
       sets: e.sets.map((x, i) => (i === setIdx ? { ...x, reps, weight: weight ?? null, done: true } : x)),
     }));
     if (navigator.vibrate && state.profile.vibration) navigator.vibrate(30);
-    startRest(we.rest || state.profile.defaultRest, ex?.name);
+    const isLastSet = we.sets.every((x, i) => i === setIdx || x.done);
+    // Automatische rusttimer; na de laatste set van de laatste oefening is rust niet nodig
+    if (!(isLastSet && idx === count - 1)) startRest(we.rest || state.profile.defaultRest, ex?.name);
   };
 
   const finish = () => {
@@ -262,246 +287,362 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
     if (log) onFinished(log, detectPRs(previous, log));
   };
 
+  const cancel = () => {
+    if (window.confirm("Training annuleren? Je ingevoerde sets gaan verloren.")) {
+      discardWorkout();
+      router.push("/");
+    }
+  };
+
+  const move = (from: number, to: number) =>
+    updateWorkout((x) => {
+      if (to < 0 || to >= x.exercises.length) return x;
+      const arr = [...x.exercises];
+      [arr[from], arr[to]] = [arr[to], arr[from]];
+      const cur = x.current ?? 0;
+      return { ...x, exercises: arr, current: cur === from ? to : cur === to ? from : cur };
+    });
+
+  const remove = (i: number) =>
+    updateWorkout((x) => {
+      const arr = x.exercises.filter((_, j) => j !== i);
+      const cur = x.current ?? 0;
+      return { ...x, exercises: arr, current: Math.max(0, Math.min(i < cur ? cur - 1 : cur, arr.length - 1)) };
+    });
+
+  const isTime = ex?.tracking === "time";
+  const isReps = ex?.tracking === "reps";
+  const allDone = !!we && we.sets.length > 0 && we.sets.every((s) => s.done);
+  const isLast = idx === count - 1;
+  const cols = isTime ? "grid-cols-[28px_1fr_52px]" : "grid-cols-[28px_1fr_1fr_52px]";
+  const fmtSet = (s: { weight: number; reps: number }) =>
+    isTime ? `${formatNumber(s.reps, 2)} s` : s.weight > 0 ? `${formatNumber(s.weight)} kg × ${s.reps}` : `${s.reps} reps`;
+
   return (
     <main>
-      <header className="safe-top sticky top-0 z-20 border-b border-line bg-bg/90 px-4 pb-3 pt-4 backdrop-blur-xl">
+      <header className="safe-top sticky top-0 z-20 bg-bg/90 px-4 pb-3 pt-3 backdrop-blur-xl">
         <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <input
-              className="w-full truncate bg-transparent font-display text-[26px] font-bold uppercase italic leading-none tracking-wide outline-none"
-              value={w.name}
-              onChange={(e) => updateWorkout((x) => ({ ...x, name: e.target.value }))}
-              aria-label="Naam training"
-            />
-            <div className="mt-1 flex items-center gap-3 text-xs text-muted">
-              <span className="flex items-center gap-1 tabular-nums">
-                <Clock className="h-3.5 w-3.5 text-lime" /> {formatDuration((now - w.startedAt) / 1000)}
-              </span>
-              <span>
-                {done}/{total} sets
-              </span>
+          <button onClick={() => router.push("/")} className="rounded-full bg-surface-2 p-2.5 text-soft" aria-label="Training minimaliseren">
+            <ChevronDown className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 flex-1 text-center">
+            <div className="truncate text-sm font-semibold">{w.name}</div>
+            <div className="flex items-center justify-center gap-1 text-xs text-muted">
+              <Clock className="h-3 w-3 text-lime" /> <Elapsed since={w.startedAt} /> · {done}/{total} sets
             </div>
           </div>
-          <button onClick={() => setRestOpen(true)} className="rounded-xl bg-surface-2 p-2.5 text-lime" aria-label="Rusttimer">
+          <button onClick={() => setRestOpen(true)} className="rounded-full bg-surface-2 p-2.5 text-soft" aria-label="Rusttimer">
             <Timer className="h-5 w-5" />
           </button>
-          <button onClick={finish} className="flex items-center gap-1 rounded-xl bg-lime px-3 py-2.5 text-sm font-bold text-black active:scale-95">
-            <Flag className="h-4 w-4" /> Klaar
+          <button onClick={() => setOverviewOpen(true)} className="rounded-full bg-surface-2 p-2.5 text-soft" aria-label="Overzicht oefeningen">
+            <ListOrdered className="h-5 w-5" />
           </button>
         </div>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3">
-          <div className="h-full rounded-full bg-lime transition-all" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
-        </div>
+        {count > 0 && (
+          <div className="mt-3 flex gap-1" aria-hidden>
+            {w.exercises.map((e, i) => {
+              const complete = e.sets.length > 0 && e.sets.every((s) => s.done);
+              return (
+                <button
+                  key={e.id}
+                  tabIndex={-1}
+                  onClick={() => goTo(i)}
+                  className={`h-1.5 flex-1 rounded-full transition ${i === idx ? "bg-white" : complete ? "bg-lime" : "bg-surface-3"}`}
+                />
+              );
+            })}
+          </div>
+        )}
       </header>
 
-      <div className="space-y-4 px-4 pt-4">
-        {w.exercises.length === 0 && (
+      {!we || !ex ? (
+        <div className="px-4 pt-6">
           <div className="card p-6 text-center">
             <Dumbbell className="mx-auto h-8 w-8 text-lime" />
             <p className="mt-2 font-semibold">Voeg je eerste oefening toe</p>
-            <p className="text-sm text-muted">Kies uit kracht- en voetbaloefeningen.</p>
+            <p className="text-sm text-muted">Kies uit kracht, mobiliteit en performance.</p>
+            <button className="btn-primary mt-4" onClick={() => setPickerOpen(true)}>
+              <Plus className="h-4 w-4" /> Oefening toevoegen
+            </button>
           </div>
-        )}
+          <button className="mt-4 w-full py-3 text-sm font-semibold text-danger" onClick={cancel}>
+            Training annuleren
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4 px-4 pt-1" key={we.id}>
+          <button onClick={() => setTechOpen(true)} className="block w-full" aria-label={`Techniek van ${ex.name} bekijken`}>
+            <ExerciseImage exercise={ex} variant="hero" className="h-36 w-full rounded-3xl border border-line" />
+          </button>
 
-        {w.exercises.map((we, ei) => {
-          const ex = getExercise(we.exerciseId);
-          if (!ex) return null;
-          const prev = prevSets[we.exerciseId];
-          const isTime = ex.tracking === "time";
-          const isReps = ex.tracking === "reps";
-          return (
-            <section key={we.id} className="card overflow-hidden">
-              <div className="flex items-center gap-3 p-3">
-                <Link href={`/bibliotheek/${ex.id}`}>
-                  <ExerciseImage exercise={ex} className="h-12 w-12 shrink-0 rounded-xl" />
-                </Link>
-                <div className="min-w-0 flex-1">
-                  <Link href={`/bibliotheek/${ex.id}`} className="block truncate font-semibold">
-                    {ex.name}
-                  </Link>
-                  <div className="text-xs text-muted">
-                    {we.targetReps ? `Doel ${we.sets.length} × ${we.targetReps} · ` : ""}rust {we.rest}s
-                  </div>
-                </div>
-                <button className="rounded-lg p-2 text-muted" onClick={() => setMenuFor(we.id)} aria-label="Opties">
-                  <MoreVertical className="h-5 w-5" />
-                </button>
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+              Oefening {idx + 1} van {count}
+            </div>
+            <h1 className="mt-1 text-2xl font-bold leading-tight">{ex.name}</h1>
+            <div className="mt-1 text-sm text-soft">
+              {we.targetReps ? `${we.sets.length} × ${we.targetReps}` : `${we.sets.length} sets`} · rust {we.rest} s
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <button className="btn-ghost !px-2 text-sm" onClick={() => setTechOpen(true)}>
+              <Info className="h-4 w-4" /> Techniek
+            </button>
+            <button className="btn-ghost !px-2 text-sm" onClick={() => setReplaceOpen(true)}>
+              <ArrowLeftRight className="h-4 w-4" /> Vervang
+            </button>
+            <button className="btn-ghost !px-2 text-sm" onClick={() => setMenuOpen(true)}>
+              <MoreHorizontal className="h-4 w-4" /> Meer
+            </button>
+          </div>
+
+          <section className="rounded-2xl border border-line bg-surface p-3.5">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+              <History className="h-3.5 w-3.5" /> Vorige training
+              {last && <span className="ml-auto normal-case tracking-normal">{formatDate(last.date, { day: "numeric", month: "short", year: "numeric" })}</span>}
+            </div>
+            {last ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {last.sets.map((s, i) => (
+                  <span key={i} className="rounded-lg bg-surface-2 px-2 py-1 text-sm font-semibold">
+                    {fmtSet(s)}
+                  </span>
+                ))}
               </div>
+            ) : (
+              <p className="mt-1.5 text-sm text-muted">Eerste keer: nog geen eerdere resultaten.</p>
+            )}
+          </section>
 
-              <div className="px-3 pb-3">
-                <div className={`grid ${isTime ? "grid-cols-[28px_1fr_1fr_44px]" : "grid-cols-[28px_1fr_1fr_1fr_44px]"} gap-2 px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted`}>
-                  <span>Set</span>
-                  <span>Vorige</span>
-                  {!isTime && <span className="text-center">{isReps ? "+kg" : "kg"}</span>}
-                  <span className="text-center">{isTime ? "sec" : "reps"}</span>
-                  <span />
-                </div>
-                <ul className="space-y-1.5">
-                  {we.sets.map((s, si) => {
-                    const p = prev?.[si];
-                    const before = we.sets[si - 1];
-                    const phW = before?.weight ?? (p && p.weight > 0 ? p.weight : null);
-                    const phR = before?.reps ?? p?.reps ?? firstNumber(we.targetReps);
-                    return (
-                      <li
-                        key={s.id}
-                        className={`grid ${isTime ? "grid-cols-[28px_1fr_1fr_44px]" : "grid-cols-[28px_1fr_1fr_1fr_44px]"} items-center gap-2 rounded-xl px-1 py-1 transition ${
-                          s.done ? "bg-lime/10" : ""
-                        } ${invalid === s.id ? "animate-pulse bg-danger/20" : ""}`}
-                      >
-                        <span className={`text-center text-sm font-bold ${s.done ? "text-lime" : "text-soft"}`}>{si + 1}</span>
-                        <span className="truncate text-xs text-muted">
-                          {p ? (isTime ? `${formatNumber(p.reps, 2)}s` : p.weight > 0 ? `${formatNumber(p.weight)}×${p.reps}` : `${p.reps}`) : "–"}
-                        </span>
-                        {!isTime && (
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            step="0.5"
-                            min="0"
-                            className="h-10 w-full rounded-lg border border-line bg-surface-2 text-center font-semibold outline-none focus:border-lime"
-                            placeholder={phW !== null ? String(phW) : isReps ? "0" : "kg"}
-                            value={s.weight ?? ""}
-                            aria-label={`Gewicht set ${si + 1}`}
-                            onChange={(e) =>
-                              updateExercise(we.id, (x) => ({ ...x, sets: x.sets.map((y) => (y.id === s.id ? { ...y, weight: parseNum(e.target.value) } : y)) }))
-                            }
-                          />
-                        )}
-                        <input
-                          type="number"
-                          inputMode={isTime ? "decimal" : "numeric"}
-                          step={isTime ? "0.01" : "1"}
-                          min="0"
-                          className="h-10 w-full rounded-lg border border-line bg-surface-2 text-center font-semibold outline-none focus:border-lime"
-                          placeholder={phR !== null ? String(phR) : isTime ? "sec" : "reps"}
-                          value={s.reps ?? ""}
-                          aria-label={`${isTime ? "Tijd" : "Herhalingen"} set ${si + 1}`}
-                          onChange={(e) =>
-                            updateExercise(we.id, (x) => ({ ...x, sets: x.sets.map((y) => (y.id === s.id ? { ...y, reps: parseNum(e.target.value) } : y)) }))
-                          }
-                        />
-                        <button
-                          onClick={() => toggleSet(we, si)}
-                          className={`flex h-10 w-11 items-center justify-center rounded-lg transition active:scale-90 ${
-                            s.done ? "bg-lime text-black" : "bg-surface-3 text-muted"
-                          }`}
-                          aria-label={s.done ? `Set ${si + 1} ongedaan maken` : `Set ${si + 1} afvinken`}
-                          aria-pressed={s.done}
-                        >
-                          <Check className="h-5 w-5" strokeWidth={3} />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <button
-                    className="flex items-center justify-center gap-1 rounded-lg bg-surface-2 py-2 text-xs font-semibold text-soft disabled:opacity-40"
-                    disabled={we.sets.length <= 1}
-                    onClick={() => updateExercise(we.id, (x) => ({ ...x, sets: x.sets.slice(0, -1) }))}
+          <section>
+            <div className={`grid ${cols} gap-2 px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted`}>
+              <span className="text-center">Set</span>
+              {!isTime && <span className="text-center">{isReps ? "Extra kg" : "Kg"}</span>}
+              <span className="text-center">{isTime ? "Seconden" : "Reps"}</span>
+              <span />
+            </div>
+            <ul className="space-y-2">
+              {we.sets.map((s, si) => {
+                const p = prev?.[si];
+                const before = we.sets[si - 1];
+                const phW = before?.weight ?? (p && p.weight > 0 ? p.weight : null);
+                const phR = before?.reps ?? p?.reps ?? firstNumber(we.targetReps);
+                return (
+                  <li
+                    key={s.id}
+                    className={`grid ${cols} items-center gap-2 rounded-2xl p-1 transition ${s.done ? "bg-lime/10" : ""} ${
+                      invalid === s.id ? "animate-pulse bg-danger/20" : ""
+                    }`}
                   >
-                    <Minus className="h-3.5 w-3.5" /> Set
-                  </button>
+                    <span className={`text-center font-bold ${s.done ? "text-lime" : "text-soft"}`}>{si + 1}</span>
+                    {!isTime && (
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.5"
+                        min="0"
+                        className="h-12 w-full rounded-xl border border-line bg-surface-2 text-center text-lg font-semibold outline-none focus:border-lime"
+                        placeholder={phW !== null ? String(phW) : isReps ? "0" : "kg"}
+                        value={s.weight ?? ""}
+                        aria-label={`Gewicht set ${si + 1}`}
+                        onChange={(e) => updateExercise(we.id, (x) => ({ ...x, sets: x.sets.map((y) => (y.id === s.id ? { ...y, weight: parseNum(e.target.value) } : y)) }))}
+                      />
+                    )}
+                    <input
+                      type="number"
+                      inputMode={isTime ? "decimal" : "numeric"}
+                      step={isTime ? "0.01" : "1"}
+                      min="0"
+                      className="h-12 w-full rounded-xl border border-line bg-surface-2 text-center text-lg font-semibold outline-none focus:border-lime"
+                      placeholder={phR !== null ? String(phR) : isTime ? "sec" : "reps"}
+                      value={s.reps ?? ""}
+                      aria-label={`${isTime ? "Tijd" : "Herhalingen"} set ${si + 1}`}
+                      onChange={(e) => updateExercise(we.id, (x) => ({ ...x, sets: x.sets.map((y) => (y.id === s.id ? { ...y, reps: parseNum(e.target.value) } : y)) }))}
+                    />
+                    <button
+                      onClick={() => toggleSet(si)}
+                      className={`flex h-12 w-[52px] items-center justify-center rounded-xl transition active:scale-90 ${s.done ? "bg-lime text-black" : "bg-surface-3 text-muted"}`}
+                      aria-label={s.done ? `Set ${si + 1} ongedaan maken` : `Set ${si + 1} afvinken`}
+                      aria-pressed={s.done}
+                    >
+                      <Check className="h-6 w-6" strokeWidth={3} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button
+                className="flex items-center justify-center gap-1 rounded-xl bg-surface-2 py-2.5 text-sm font-semibold text-soft disabled:opacity-40"
+                disabled={we.sets.length <= 1}
+                onClick={() => updateExercise(we.id, (x) => ({ ...x, sets: x.sets.slice(0, -1) }))}
+              >
+                <Minus className="h-4 w-4" /> Set
+              </button>
+              <button
+                className="flex items-center justify-center gap-1 rounded-xl bg-surface-2 py-2.5 text-sm font-semibold text-lime"
+                onClick={() =>
+                  updateExercise(we.id, (x) => {
+                    const l = x.sets[x.sets.length - 1];
+                    return { ...x, sets: [...x.sets, { id: uid(), weight: l?.weight ?? null, reps: l?.reps ?? null, done: false }] };
+                  })
+                }
+              >
+                <Plus className="h-4 w-4" /> Set
+              </button>
+            </div>
+          </section>
+
+          {isLast && (
+            <textarea
+              className="input min-h-20 text-sm"
+              placeholder="Notitie bij deze training (optioneel)"
+              value={w.note ?? ""}
+              onChange={(e) => updateWorkout((x) => ({ ...x, note: e.target.value }))}
+            />
+          )}
+        </div>
+      )}
+
+      {we && ex && (
+        <div className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 backdrop-blur-xl">
+          <div className="mx-auto flex h-[68px] max-w-md items-center gap-2 px-4">
+            <button className="btn-ghost h-12 !px-4" onClick={() => goTo(idx - 1)} disabled={idx === 0} aria-label="Vorige oefening">
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            {isLast ? (
+              <button className={`h-12 flex-1 ${allDone ? "btn-primary glow-lime" : "btn-primary"}`} onClick={finish}>
+                <Flag className="h-5 w-5" /> Training afronden
+              </button>
+            ) : (
+              <button className={`h-12 flex-1 ${allDone ? "btn-primary glow-lime" : "btn-ghost"}`} onClick={() => goTo(idx + 1)}>
+                Volgende oefening <ChevronRight className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Techniek */}
+      {ex && (
+        <Sheet open={techOpen} onClose={() => setTechOpen(false)} title="Techniek">
+          <h3 className="mb-3 font-semibold">{ex.name}</h3>
+          <ol className="space-y-3">
+            {ex.technique.map((t, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-lime/15 text-xs font-bold text-lime">{i + 1}</span>
+                <span className="text-sm leading-relaxed text-soft">{t}</span>
+              </li>
+            ))}
+          </ol>
+          <Link href={`/bibliotheek/${ex.id}`} className="btn-ghost mt-5 w-full text-sm">
+            Volledige uitleg en records
+          </Link>
+        </Sheet>
+      )}
+
+      {/* Meer-opties huidige oefening */}
+      {we && ex && (
+        <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={ex.name}>
+          <div className="space-y-4">
+            <div>
+              <div className="mb-2 text-xs font-semibold text-muted">Rusttijd na elke set</div>
+              <div className="grid grid-cols-4 gap-2">
+                {REST_PRESETS.map((r) => (
                   <button
-                    className="flex items-center justify-center gap-1 rounded-lg bg-surface-2 py-2 text-xs font-semibold text-lime"
-                    onClick={() =>
-                      updateExercise(we.id, (x) => {
-                        const last = x.sets[x.sets.length - 1];
-                        return { ...x, sets: [...x.sets, { id: uid(), weight: last?.weight ?? null, reps: last?.reps ?? null, done: false }] };
-                      })
-                    }
+                    key={r}
+                    onClick={() => updateExercise(we.id, (x) => ({ ...x, rest: r }))}
+                    className={`rounded-xl border py-2 text-sm font-bold ${we.rest === r ? "border-lime bg-lime text-black" : "border-line bg-surface-2"}`}
                   >
-                    <Plus className="h-3.5 w-3.5" /> Set
+                    {formatClock(r)}
                   </button>
-                </div>
+                ))}
               </div>
+            </div>
+            <button
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-danger/40 py-3 text-sm font-semibold text-danger"
+              onClick={() => {
+                if (we.sets.some((s) => s.done) && !window.confirm(`${ex.name} en de afgevinkte sets verwijderen?`)) return;
+                remove(idx);
+                setMenuOpen(false);
+              }}
+            >
+              <Trash2 className="h-4 w-4" /> Oefening verwijderen
+            </button>
+          </div>
+        </Sheet>
+      )}
 
-              <Sheet open={menuFor === we.id} onClose={() => setMenuFor(null)} title={ex.name}>
-                <div className="space-y-4">
-                  <div>
-                    <div className="mb-2 text-xs font-semibold text-muted">Rusttijd voor deze oefening</div>
-                    <div className="grid grid-cols-4 gap-2">
-                      {REST_PRESETS.map((r) => (
-                        <button
-                          key={r}
-                          onClick={() => updateExercise(we.id, (x) => ({ ...x, rest: r }))}
-                          className={`rounded-xl border py-2 text-sm font-bold ${we.rest === r ? "border-lime bg-lime text-black" : "border-line bg-surface-2"}`}
-                        >
-                          {formatClock(r)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      className="btn-ghost text-sm"
-                      disabled={ei === 0}
-                      onClick={() =>
-                        updateWorkout((x) => {
-                          const arr = [...x.exercises];
-                          [arr[ei - 1], arr[ei]] = [arr[ei], arr[ei - 1]];
-                          return { ...x, exercises: arr };
-                        })
-                      }
-                    >
-                      <ArrowUp className="h-4 w-4" /> Omhoog
-                    </button>
-                    <button
-                      className="btn-ghost text-sm"
-                      disabled={ei === w.exercises.length - 1}
-                      onClick={() =>
-                        updateWorkout((x) => {
-                          const arr = [...x.exercises];
-                          [arr[ei + 1], arr[ei]] = [arr[ei], arr[ei + 1]];
-                          return { ...x, exercises: arr };
-                        })
-                      }
-                    >
-                      <ArrowDown className="h-4 w-4" /> Omlaag
-                    </button>
-                  </div>
-                  <button
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-danger/40 py-3 text-sm font-semibold text-danger"
-                    onClick={() => {
-                      updateWorkout((x) => ({ ...x, exercises: x.exercises.filter((e) => e.id !== we.id) }));
-                      setMenuFor(null);
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4" /> Oefening verwijderen
-                  </button>
-                </div>
-              </Sheet>
-            </section>
-          );
-        })}
-
-        <button className="btn-ghost w-full" onClick={() => setPickerOpen(true)}>
-          <Plus className="h-5 w-5 text-lime" /> Oefening toevoegen
-        </button>
-
-        <textarea
-          className="input min-h-20 text-sm"
-          placeholder="Notities bij deze training (optioneel)…"
-          value={w.note ?? ""}
-          onChange={(e) => updateWorkout((x) => ({ ...x, note: e.target.value }))}
+      {/* Overzicht */}
+      <Sheet
+        open={overviewOpen}
+        onClose={() => setOverviewOpen(false)}
+        title="Overzicht"
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <button className="btn-ghost text-sm text-danger" onClick={cancel}>
+              Annuleren
+            </button>
+            <button
+              className="btn-primary text-sm"
+              onClick={() => {
+                setOverviewOpen(false);
+                finish();
+              }}
+            >
+              <Flag className="h-4 w-4" /> Afronden
+            </button>
+          </div>
+        }
+      >
+        <input
+          className="input mb-3 text-sm"
+          value={w.name}
+          onChange={(e) => updateWorkout((x) => ({ ...x, name: e.target.value }))}
+          aria-label="Naam training"
         />
-
-        <button className="btn-primary w-full" onClick={finish}>
-          <Flag className="h-5 w-5" /> Training afronden
-        </button>
+        <ul className="space-y-2">
+          {w.exercises.map((e, i) => {
+            const x = getExercise(e.exerciseId);
+            const d = e.sets.filter((s) => s.done).length;
+            return (
+              <li key={e.id} className={`flex items-center gap-2 rounded-2xl border p-2 ${i === idx ? "border-lime/60 bg-lime/5" : "border-line bg-surface-2"}`}>
+                <button
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  onClick={() => {
+                    goTo(i);
+                    setOverviewOpen(false);
+                  }}
+                >
+                  {x && <ExerciseImage exercise={x} className="h-11 w-11 shrink-0 rounded-lg" />}
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{x?.name ?? "Onbekende oefening"}</span>
+                    <span className={`block text-xs ${d === e.sets.length && d > 0 ? "text-lime" : "text-muted"}`}>
+                      {d}/{e.sets.length} sets
+                    </span>
+                  </span>
+                </button>
+                <button className="rounded-lg p-1.5 text-muted disabled:opacity-30" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label="Omhoog">
+                  <ArrowUp className="h-4 w-4" />
+                </button>
+                <button className="rounded-lg p-1.5 text-muted disabled:opacity-30" disabled={i === count - 1} onClick={() => move(i, i + 1)} aria-label="Omlaag">
+                  <ArrowDown className="h-4 w-4" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
         <button
-          className="w-full py-3 text-sm font-semibold text-danger"
+          className="btn-ghost mt-3 w-full text-sm"
           onClick={() => {
-            if (window.confirm("Training annuleren? Je ingevoerde sets gaan verloren.")) {
-              discardWorkout();
-              router.push("/");
-            }
+            setOverviewOpen(false);
+            setPickerOpen(true);
           }}
         >
-          Training annuleren
+          <Plus className="h-4 w-4 text-lime" /> Oefening toevoegen
         </button>
-      </div>
+      </Sheet>
 
       <ExercisePicker
         open={pickerOpen}
@@ -509,24 +650,32 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
         onPick={(ids) =>
           updateWorkout((x) => ({
             ...x,
+            current: x.exercises.length === 0 ? 0 : x.current,
             exercises: [
               ...x.exercises,
-              ...ids.map((id) => {
-                const ex = getExercise(id)!;
-                const last = lastSetsFor(state.history, id);
-                return {
-                  id: uid(),
-                  exerciseId: id,
-                  rest: ex.rest,
-                  sets: Array.from({ length: Math.max(3, last?.length ?? 0) }, (_, i) => {
-                    const p = last?.[Math.min(i, (last?.length ?? 1) - 1)];
-                    return { id: uid(), weight: p && p.weight > 0 ? p.weight : null, reps: p?.reps ?? null, done: false };
-                  }),
-                };
-              }),
+              ...ids.map((id) => ({ id: uid(), exerciseId: id, rest: getExercise(id)!.rest, sets: newSets(id, state.history, Math.max(3, lastSetsFor(state.history, id)?.length ?? 0)) })),
             ],
           }))
         }
+      />
+      <ExercisePicker
+        open={replaceOpen}
+        mode="single"
+        replacing={we?.exerciseId}
+        onClose={() => setReplaceOpen(false)}
+        onPick={([id]) => {
+          if (!we) return;
+          if (we.sets.some((s) => s.done) && !window.confirm("De afgevinkte sets van deze oefening vervallen. Toch vervangen?")) return;
+          const nx = getExercise(id)!;
+          const sameTracking = ex?.tracking === nx.tracking;
+          updateExercise(we.id, (x) => ({
+            ...x,
+            exerciseId: id,
+            rest: nx.rest,
+            targetReps: sameTracking ? x.targetReps : nx.tracking === "time" ? "30 s" : x.targetReps,
+            sets: newSets(id, state.history, x.sets.length),
+          }));
+        }}
       />
       <RestSheet open={restOpen} onClose={() => setRestOpen(false)} />
     </main>

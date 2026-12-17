@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { CheckCircle2, AlertTriangle, Wrench, Trophy, ChartLine, Plus, Play, Timer } from "lucide-react";
+import { Trophy, ChartLine, Plus, Play, Heart, ChevronRight } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import ExerciseImage from "@/components/ExerciseImage";
 import Sheet from "@/components/Sheet";
 import { getExercise, GROUP_NAME, LEVEL_NAME, MUSCLE_NAME } from "@/lib/exercises";
+import type { Exercise } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { useStartWorkout } from "@/hooks/useStartWorkout";
 import { personalRecords, exerciseSessions } from "@/lib/stats";
@@ -16,7 +17,7 @@ import { formatNumber, formatDate, uid } from "@/lib/utils";
 export default function ExerciseDetail() {
   const { id } = useParams<{ id: string }>();
   const ex = getExercise(id);
-  const { state, hydrated, updateWorkout, saveProgram } = useStore();
+  const { state, hydrated, updateWorkout, saveProgram, toggleFavorite } = useStore();
   const { start } = useStartWorkout();
   const [addOpen, setAddOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -54,23 +55,35 @@ export default function ExerciseDetail() {
     flash("Toegevoegd aan je huidige training");
   };
 
+  const fav = state.favorites.includes(ex.id);
+  const alternatives = ex.alternatives.map(getExercise).filter((x): x is Exercise => !!x);
+
   return (
     <main>
-      <PageHeader title={ex.name} subtitle={`${GROUP_NAME[ex.group]} · ${LEVEL_NAME[ex.level]}`} back />
-      <div className="space-y-4 px-4">
+      <PageHeader
+        title={ex.name}
+        back
+        action={
+          <button
+            onClick={() => {
+              toggleFavorite(ex.id);
+              flash(fav ? "Verwijderd uit favorieten" : "Opgeslagen als favoriet");
+            }}
+            className={`rounded-full bg-surface-2 p-2.5 ${fav ? "text-lime" : "text-soft"}`}
+            aria-pressed={fav}
+            aria-label={fav ? "Uit favorieten" : "Opslaan als favoriet"}
+          >
+            <Heart className={`h-5 w-5 ${fav ? "fill-current" : ""}`} />
+          </button>
+        }
+      />
+      <div className="space-y-5 px-4 pb-4">
         <ExerciseImage exercise={ex} variant="hero" className="aspect-[4/3] w-full rounded-3xl border border-line" />
 
-        <div className="flex flex-wrap gap-1.5">
-          {ex.primary.map((m) => (
-            <span key={m} className="rounded-full bg-lime px-2.5 py-1 text-xs font-bold text-black">
-              {MUSCLE_NAME[m]}
-            </span>
-          ))}
-          {ex.secondary.map((m) => (
-            <span key={m} className="rounded-full bg-lime/15 px-2.5 py-1 text-xs font-semibold text-lime">
-              {MUSCLE_NAME[m]}
-            </span>
-          ))}
+        <div className="grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-surface text-center">
+          <Fact label="Groep" value={GROUP_NAME[ex.group]} />
+          <Fact label="Niveau" value={LEVEL_NAME[ex.level]} />
+          <Fact label="Rust" value={`${ex.rest} s`} />
         </div>
 
         <p className="text-[15px] leading-relaxed text-soft">{ex.description}</p>
@@ -93,10 +106,22 @@ export default function ExerciseDetail() {
           </button>
         </div>
 
-        <section className="card p-4">
-          <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold uppercase italic">
-            <CheckCircle2 className="h-5 w-5 text-lime" /> Techniek
-          </h2>
+        <Section title="Spiergroepen">
+          <div className="flex flex-wrap gap-1.5">
+            {ex.primary.map((m) => (
+              <span key={m} className="rounded-full bg-lime px-2.5 py-1 text-xs font-bold text-black">
+                {MUSCLE_NAME[m]}
+              </span>
+            ))}
+            {ex.secondary.map((m) => (
+              <span key={m} className="rounded-full border border-line px-2.5 py-1 text-xs font-semibold text-soft">
+                {MUSCLE_NAME[m]}
+              </span>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Techniek">
           <ol className="space-y-3">
             {ex.technique.map((t, i) => (
               <li key={i} className="flex gap-3">
@@ -105,49 +130,46 @@ export default function ExerciseDetail() {
               </li>
             ))}
           </ol>
-        </section>
-
-        <section className="card p-4">
-          <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold uppercase italic">
-            <AlertTriangle className="h-5 w-5 text-lime" /> Tips & aandachtspunten
-          </h2>
-          <ul className="space-y-2">
-            {ex.tips.map((t, i) => (
-              <li key={i} className="flex gap-2 text-sm text-soft">
-                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />
-                {t}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="grid grid-cols-2 gap-2">
-          <div className="card p-4">
-            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-muted">
-              <Wrench className="h-4 w-4" /> Benodigdheden
-            </h2>
-            <ul className="space-y-1">
-              {ex.equipment.map((e) => (
-                <li key={e} className="text-sm font-semibold">
-                  {e}
+          {ex.tips.length > 0 && (
+            <ul className="mt-4 space-y-2 border-t border-line pt-4">
+              {ex.tips.map((t, i) => (
+                <li key={i} className="flex gap-2 text-sm text-soft">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />
+                  {t}
                 </li>
               ))}
             </ul>
-          </div>
-          <div className="card p-4">
-            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-muted">
-              <Timer className="h-4 w-4" /> Advies rust
-            </h2>
-            <p className="font-display text-2xl font-bold">{ex.rest} s</p>
-            <p className="text-xs text-muted">{ex.tracking === "time" ? "Registreer tijd (s)" : ex.tracking === "reps" ? "Registreer herhalingen" : "Registreer kg × reps"}</p>
-          </div>
-        </section>
+          )}
+        </Section>
+
+        <Section title="Benodigdheden">
+          <p className="text-sm text-soft">{ex.equipment.join(" · ")}</p>
+        </Section>
+
+        {alternatives.length > 0 && (
+          <Section title="Alternatieven">
+            <ul className="space-y-2">
+              {alternatives.map((a) => (
+                <li key={a.id}>
+                  <Link href={`/bibliotheek/${a.id}`} className="flex items-center gap-3 rounded-2xl bg-surface-2 p-2 pr-3 active:opacity-80">
+                    <ExerciseImage exercise={a} className="h-12 w-12 shrink-0 rounded-xl" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{a.name}</span>
+                      <span className="block truncate text-xs text-muted">{a.equipment.join(", ")}</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-muted" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
 
         {hydrated && (
           <section className="card p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 font-display text-lg font-bold uppercase italic">
-                <Trophy className="h-5 w-5 text-lime" /> Jouw records
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted">
+                <Trophy className="h-4 w-4 text-lime" /> Jouw records
               </h2>
               {sessions.length > 0 && (
                 <Link href={`/voortgang?tab=grafiek&ex=${ex.id}`} className="flex items-center gap-1 text-sm font-semibold text-lime">
@@ -193,6 +215,24 @@ export default function ExerciseDetail() {
         </div>
       )}
     </main>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="px-2 py-3">
+      <div className="text-[11px] text-muted">{label}</div>
+      <div className="truncate text-sm font-semibold">{value}</div>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2.5 text-sm font-semibold uppercase tracking-wider text-muted">{title}</h2>
+      {children}
+    </section>
   );
 }
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Trophy, Trash2, ChevronDown, Clock, Dumbbell, ChartLine, History, Search } from "lucide-react";
+import { Trophy, Trash2, ChevronDown, Clock, Dumbbell, ChartLine, History, Search, Settings } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import Loading from "@/components/Loading";
 import ExerciseImage from "@/components/ExerciseImage";
@@ -32,9 +32,16 @@ function Progress() {
 
   return (
     <main>
-      <PageHeader title="Voortgang" subtitle={`${state.history.length} trainingen gelogd`} />
+      <PageHeader
+        title="Progressie"
+        action={
+          <Link href="/profiel" className="rounded-full bg-surface-2 p-2.5 text-soft" aria-label="Profiel en instellingen">
+            <Settings className="h-5 w-5" />
+          </Link>
+        }
+      />
       <div className="px-4">
-        <div className="grid grid-cols-3 gap-1 rounded-2xl border border-line bg-surface p-1">
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
           {(
             [
               ["grafiek", "Grafieken", ChartLine],
@@ -45,7 +52,7 @@ function Progress() {
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-bold transition ${tab === id ? "bg-lime text-black" : "text-muted"}`}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-semibold transition ${tab === id ? "bg-lime text-black" : "text-muted"}`}
             >
               <Icon className="h-4 w-4" /> {label}
             </button>
@@ -57,8 +64,8 @@ function Progress() {
             <ChartLine className="mx-auto h-10 w-10 text-lime" />
             <p className="mt-3 font-semibold">Nog geen trainingen</p>
             <p className="mt-1 text-sm text-muted">Rond je eerste training af om grafieken, records en historie te zien.</p>
-            <Link href="/training" className="btn-primary mt-4">
-              Start een training
+            <Link href="/schemas" className="btn-primary mt-4">
+              Kies een training
             </Link>
           </div>
         ) : tab === "grafiek" ? (
