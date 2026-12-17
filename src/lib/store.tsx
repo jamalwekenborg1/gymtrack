@@ -4,6 +4,9 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type {
   ActiveWorkout,
   AppState,
+  Checkin,
+  OverloadDecision,
+  SleepEntry,
   PlanSlot,
   Profile,
   Program,
@@ -42,7 +45,48 @@ export const DEFAULT_STATE: AppState = {
   history: [],
   rest: null,
   favorites: [],
+  overload: {},
+  sleep: [],
+  sleepStart: null,
+  checkins: [],
 };
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const score = (v: unknown) => (isNum(v) && v >= 1 && v <= 5 ? Math.round(v) : null);
+
+function sanitizeOverload(raw: unknown): Record<string, OverloadDecision> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, OverloadDecision> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, Partial<OverloadDecision>>)) {
+    if (v && isNum(v.basedOn) && isNum(v.weight) && isNum(v.reps) && (v.status === "accepted" || v.status === "rejected"))
+      out[k] = { exerciseId: k, basedOn: v.basedOn, status: v.status, weight: v.weight, reps: v.reps, decidedAt: isNum(v.decidedAt) ? v.decidedAt : 0 };
+  }
+  return out;
+}
+
+function sanitizeSleep(raw: unknown): SleepEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((e): e is SleepEntry => !!e && isNum(e.start) && isNum(e.end) && e.end > e.start)
+    .map((e) => ({ id: typeof e.id === "string" ? e.id : uid(), start: e.start, end: e.end }))
+    .sort((a, b) => a.start - b.start);
+}
+
+function sanitizeCheckins(raw: unknown): Checkin[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((c): c is Checkin => !!c && typeof c.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c.date))
+    .map((c) => ({
+      date: c.date,
+      sleepQuality: score(c.sleepQuality),
+      soreness: score(c.soreness),
+      stress: score(c.stress),
+      energy: score(c.energy),
+      fatigue: score(c.fatigue),
+      updatedAt: isNum(c.updatedAt) ? c.updatedAt : 0,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
 
 const DEFAULT_SPREAD: Record<number, number[]> = {
   1: [2],
@@ -68,6 +112,10 @@ function sanitize(raw: unknown): AppState {
     history: Array.isArray(r.history) ? r.history : [],
     rest: r.rest && r.rest.endsAt > Date.now() ? r.rest : null,
     favorites: Array.isArray(r.favorites) ? r.favorites.filter((x): x is string => typeof x === "string") : [],
+    overload: sanitizeOverload(r.overload),
+    sleep: sanitizeSleep(r.sleep),
+    sleepStart: isNum(r.sleepStart) && r.sleepStart <= Date.now() + 60000 ? r.sleepStart : null,
+    checkins: sanitizeCheckins(r.checkins),
   };
 }
 
@@ -98,6 +146,15 @@ interface Store {
   adjustRest: (delta: number) => void;
   stopRest: () => void;
   toggleFavorite: (exerciseId: string) => void;
+  decideOverload: (d: OverloadDecision) => void;
+  clearOverload: (exerciseId: string) => void;
+  /** Start de slaaptimer; met `at` wordt de starttijd gecorrigeerd */
+  startSleep: (at?: number) => void;
+  endSleep: () => SleepEntry | null;
+  cancelSleep: () => void;
+  saveSleep: (e: SleepEntry) => void;
+  deleteSleep: (id: string) => void;
+  saveCheckin: (c: Checkin) => void;
   importState: (raw: unknown) => void;
   resetAll: () => void;
 }
@@ -214,7 +271,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const lastFor = (exerciseId: string) => {
         for (let i = s.history.length - 1; i >= 0; i--) {
           const e = s.history[i].exercises.find((x) => x.exerciseId === exerciseId);
-          if (e && e.sets.length) return e.sets;
+          if (e && e.sets.length) return { sets: e.sets, at: s.history[i].startedAt };
         }
         return null;
       };
@@ -225,14 +282,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         programId: input.programId,
         dayId: input.dayId,
         exercises: input.exercises.map((pe) => {
-          const prev = lastFor(pe.exerciseId);
+          const last = lastFor(pe.exerciseId);
+          const prev = last?.sets;
           const ex = getExercise(pe.exerciseId);
+          // Geaccepteerd progressive-overloadvoorstel: sets vooraf invullen met het nieuwe doel
+          const d = s.overload[pe.exerciseId];
+          const accepted = d && d.status === "accepted" && last && d.basedOn === last.at ? d : null;
           return {
             id: uid(),
             exerciseId: pe.exerciseId,
             targetReps: pe.reps,
             rest: pe.rest || ex?.rest || s.profile.defaultRest,
             sets: Array.from({ length: Math.max(1, pe.sets) }, (_, i) => {
+              if (accepted) return { id: uid(), weight: accepted.weight > 0 ? accepted.weight : null, reps: accepted.reps, done: false };
               const p = prev?.[Math.min(i, prev.length - 1)];
               return { id: uid(), weight: p && p.weight > 0 ? p.weight : null, reps: p ? p.reps : null, done: false };
             }),
@@ -264,9 +326,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exercises: w.exercises
         .map((e) => ({
           exerciseId: e.exerciseId,
+          ...(e.targetReps ? { targetReps: e.targetReps } : {}),
           sets: e.sets
             .filter((st) => st.done && (st.reps ?? 0) > 0)
-            .map((st) => ({ weight: st.weight ?? 0, reps: st.reps ?? 0 })),
+            .map((st) => ({ weight: st.weight ?? 0, reps: st.reps ?? 0, ...(isNum(st.rir) ? { rir: st.rir } : {}) })),
         }))
         .filter((e) => e.sets.length > 0),
     };
@@ -308,6 +371,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const decideOverload = useCallback((d: OverloadDecision) => {
+    setState((s) => ({ ...s, overload: { ...s.overload, [d.exerciseId]: d } }));
+  }, []);
+
+  const clearOverload = useCallback((exerciseId: string) => {
+    setState((s) => {
+      const o = { ...s.overload };
+      delete o[exerciseId];
+      return { ...s, overload: o };
+    });
+  }, []);
+
+  const startSleep = useCallback((at?: number) => {
+    setState((s) => {
+      if (typeof at === "number") return Number.isFinite(at) && at <= Date.now() ? { ...s, sleepStart: at } : s;
+      return s.sleepStart ? s : { ...s, sleepStart: Date.now() };
+    });
+  }, []);
+
+  const endSleep = useCallback((): SleepEntry | null => {
+    const start = stateRef.current.sleepStart;
+    if (!start) return null;
+    const entry: SleepEntry = { id: uid(), start, end: Math.max(Date.now(), start + 60000) };
+    setState((s) => ({ ...s, sleepStart: null, sleep: [...s.sleep, entry].sort((a, b) => a.start - b.start) }));
+    return entry;
+  }, []);
+
+  const cancelSleep = useCallback(() => setState((s) => ({ ...s, sleepStart: null })), []);
+
+  const saveSleep = useCallback((e: SleepEntry) => {
+    if (!(e.end > e.start)) return;
+    setState((s) => ({
+      ...s,
+      sleep: [...s.sleep.filter((x) => x.id !== e.id), e].sort((a, b) => a.start - b.start),
+    }));
+  }, []);
+
+  const deleteSleep = useCallback((id: string) => {
+    setState((s) => ({ ...s, sleep: s.sleep.filter((x) => x.id !== id) }));
+  }, []);
+
+  const saveCheckin = useCallback((c: Checkin) => {
+    setState((s) => ({
+      ...s,
+      checkins: [...s.checkins.filter((x) => x.date !== c.date), { ...c, updatedAt: Date.now() }].sort((a, b) => a.date.localeCompare(b.date)),
+    }));
+  }, []);
+
   const importState = useCallback((raw: unknown) => {
     setState(sanitize(raw));
   }, []);
@@ -336,6 +447,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     adjustRest,
     stopRest,
     toggleFavorite,
+    decideOverload,
+    clearOverload,
+    startSleep,
+    endSleep,
+    cancelSleep,
+    saveSleep,
+    deleteSleep,
+    saveCheckin,
     importState,
     resetAll,
   };

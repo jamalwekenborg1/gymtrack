@@ -26,6 +26,7 @@ import {
   MoreHorizontal,
   Info,
   History,
+  TrendingUp,
 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useStartWorkout } from "@/hooks/useStartWorkout";
@@ -234,6 +235,8 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
 
   const last = useMemo(() => (we ? lastSessionFor(state.history, we.exerciseId) : null), [we, state.history]);
   const prev = last?.sets ?? null;
+  const decision = we ? state.overload[we.exerciseId] : undefined;
+  const accepted = decision && decision.status === "accepted" && last && decision.basedOn === last.date ? decision : null;
 
   const total = w.exercises.reduce((a, e) => a + e.sets.length, 0);
   const done = w.exercises.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0);
@@ -397,6 +400,15 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
             </button>
           </div>
 
+          {accepted && (
+            <div className="flex items-center gap-2 rounded-2xl border border-lime/40 bg-lime/10 p-3 text-sm" data-testid="accepted-target">
+              <TrendingUp className="h-4 w-4 shrink-0 text-lime" />
+              <span>
+                Doel vandaag: <b>{accepted.weight > 0 ? `${formatNumber(accepted.weight)} kg × ${accepted.reps}` : `${accepted.reps} herhalingen`}</b>
+              </span>
+            </div>
+          )}
+
           <section className="rounded-2xl border border-line bg-surface p-3.5">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
               <History className="h-3.5 w-3.5" /> Vorige training
@@ -407,6 +419,7 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
                 {last.sets.map((s, i) => (
                   <span key={i} className="rounded-lg bg-surface-2 px-2 py-1 text-sm font-semibold">
                     {fmtSet(s)}
+                    {typeof s.rir === "number" && <span className="font-normal text-muted"> · RIR {s.rir}</span>}
                   </span>
                 ))}
               </div>
@@ -429,12 +442,8 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
                 const phW = before?.weight ?? (p && p.weight > 0 ? p.weight : null);
                 const phR = before?.reps ?? p?.reps ?? firstNumber(we.targetReps);
                 return (
-                  <li
-                    key={s.id}
-                    className={`grid ${cols} items-center gap-2 rounded-2xl p-1 transition ${s.done ? "bg-lime/10" : ""} ${
-                      invalid === s.id ? "animate-pulse bg-danger/20" : ""
-                    }`}
-                  >
+                  <li key={s.id} className={`rounded-2xl p-1 transition ${s.done ? "bg-lime/10" : ""} ${invalid === s.id ? "animate-pulse bg-danger/20" : ""}`}>
+                  <div className={`grid ${cols} items-center gap-2`}>
                     <span className={`text-center font-bold ${s.done ? "text-lime" : "text-soft"}`}>{si + 1}</span>
                     {!isTime && (
                       <input
@@ -468,6 +477,25 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
                     >
                       <Check className="h-6 w-6" strokeWidth={3} />
                     </button>
+                  </div>
+                  {s.done && !isTime && (
+                    <div className="mt-1.5 flex items-center gap-1.5 pl-[36px] pr-1">
+                      <span className="mr-1 text-[11px] font-semibold text-muted" title="Reps in reserve: hoeveel herhalingen je nog had kunnen doen">
+                        RIR
+                      </span>
+                      {[0, 1, 2, 3, 4].map((r) => (
+                        <button
+                          key={r}
+                          onClick={() => updateExercise(we.id, (x) => ({ ...x, sets: x.sets.map((y) => (y.id === s.id ? { ...y, rir: y.rir === r ? null : r } : y)) }))}
+                          className={`h-8 flex-1 rounded-lg text-xs font-bold ${s.rir === r ? "bg-lime text-black" : "bg-surface-2 text-soft"}`}
+                          aria-pressed={s.rir === r}
+                          aria-label={`RIR ${r === 4 ? "4 of meer" : r} set ${si + 1}`}
+                        >
+                          {r === 4 ? "4+" : r}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   </li>
                 );
               })}

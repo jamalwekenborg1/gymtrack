@@ -113,6 +113,8 @@ export interface SetEntry {
   weight: number | null;
   reps: number | null;
   done: boolean;
+  /** Reps in reserve (0 = tot falen), optioneel */
+  rir?: number | null;
 }
 
 export interface WorkoutExercise {
@@ -138,6 +140,7 @@ export interface ActiveWorkout {
 export interface LoggedSet {
   weight: number;
   reps: number;
+  rir?: number;
 }
 
 export interface WorkoutLog {
@@ -148,7 +151,7 @@ export interface WorkoutLog {
   startedAt: number;
   finishedAt: number;
   note?: string;
-  exercises: { exerciseId: string; sets: LoggedSet[] }[];
+  exercises: { exerciseId: string; sets: LoggedSet[]; targetReps?: string }[];
 }
 
 export type Goal =
@@ -202,4 +205,40 @@ export interface AppState {
   history: WorkoutLog[];
   rest: RestTimer | null;
   favorites: string[];
+  /** Beslissingen over progressive-overloadvoorstellen, per oefening */
+  overload: Record<string, OverloadDecision>;
+  /** Geregistreerde slaapperiodes */
+  sleep: SleepEntry[];
+  /** Starttijd van een lopende slaaptimer (timestamp) */
+  sleepStart: number | null;
+  /** Dagelijkse herstel-check-ins */
+  checkins: Checkin[];
+}
+
+export interface OverloadDecision {
+  exerciseId: string;
+  /** startedAt van de training waarop het voorstel gebaseerd is */
+  basedOn: number;
+  status: "accepted" | "rejected";
+  weight: number;
+  reps: number;
+  decidedAt: number;
+}
+
+export interface SleepEntry {
+  id: string;
+  start: number;
+  end: number;
+}
+
+/** Scores 1–5; null = niet ingevuld */
+export interface Checkin {
+  /** Lokale datum YYYY-MM-DD */
+  date: string;
+  sleepQuality: number | null;
+  soreness: number | null;
+  stress: number | null;
+  energy: number | null;
+  fatigue: number | null;
+  updatedAt: number;
 }

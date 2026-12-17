@@ -3,24 +3,28 @@
 import Link from "next/link";
 import { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Trophy, Trash2, ChevronDown, Clock, Dumbbell, ChartLine, History, Search, Settings } from "lucide-react";
+import { Trophy, Trash2, ChevronDown, Clock, Dumbbell, ChartLine, History, Search, Settings, TrendingUp } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import Loading from "@/components/Loading";
 import ExerciseImage from "@/components/ExerciseImage";
 import { LineChart, BarChart } from "@/components/Charts";
+import OverloadPanel from "@/components/OverloadPanel";
+import RecoveryPanel from "@/components/RecoveryPanel";
 import { useStore } from "@/lib/store";
 import { EXERCISES, getExercise, GROUP_NAME } from "@/lib/exercises";
 import { exerciseSessions, personalRecords, weeklyVolume, logVolume, logSetCount, LOWER_IS_BETTER } from "@/lib/stats";
 import { formatDate, formatDuration, formatNumber } from "@/lib/utils";
 
-type Tab = "grafiek" | "records" | "historie";
+type Tab = "overload" | "grafiek" | "records" | "historie" | "herstel";
+const TABS: Tab[] = ["overload", "grafiek", "records", "historie", "herstel"];
 type Metric = "e1rm" | "maxWeight" | "volume" | "maxReps" | "best";
 
 function Progress() {
   const { state, hydrated } = useStore();
   const params = useSearchParams();
   const router = useRouter();
-  const tab = (["grafiek", "records", "historie"].includes(params.get("tab") ?? "") ? params.get("tab") : "grafiek") as Tab;
+  const tab = (TABS.includes(params.get("tab") as Tab) ? params.get("tab") : "overload") as Tab;
+  const section = tab === "herstel" ? "herstel" : "training";
 
   const setTab = (t: Tab) => {
     const sp = new URLSearchParams(params.toString());
@@ -41,25 +45,45 @@ function Progress() {
         }
       />
       <div className="px-4">
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="tablist">
           {(
             [
-              ["grafiek", "Grafieken", ChartLine],
-              ["records", "Records", Trophy],
-              ["historie", "Historie", History],
+              ["training", "Training"],
+              ["herstel", "Herstel"],
             ] as const
-          ).map(([id, label, Icon]) => (
+          ).map(([id, label]) => (
             <button
               key={id}
-              onClick={() => setTab(id)}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-semibold transition ${tab === id ? "bg-lime text-black" : "text-muted"}`}
+              role="tab"
+              aria-selected={section === id}
+              onClick={() => setTab(id === "herstel" ? "herstel" : "overload")}
+              className={`rounded-lg py-2 text-[13px] font-semibold transition ${section === id ? "bg-lime text-black" : "text-muted"}`}
             >
-              <Icon className="h-4 w-4" /> {label}
+              {label}
             </button>
           ))}
         </div>
 
-        {state.history.length === 0 ? (
+        {section === "training" && (
+          <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
+            {(
+              [
+                ["overload", "Voorstellen", TrendingUp],
+                ["grafiek", "Grafieken", ChartLine],
+                ["records", "Records", Trophy],
+                ["historie", "Historie", History],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button key={id} className="chip" data-active={tab === id} onClick={() => setTab(id)}>
+                <Icon className="h-3.5 w-3.5" /> {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {section === "herstel" ? (
+          <RecoveryPanel />
+        ) : state.history.length === 0 ? (
           <div className="card mt-6 p-6 text-center">
             <ChartLine className="mx-auto h-10 w-10 text-lime" />
             <p className="mt-3 font-semibold">Nog geen trainingen</p>
@@ -68,6 +92,8 @@ function Progress() {
               Kies een training
             </Link>
           </div>
+        ) : tab === "overload" ? (
+          <OverloadPanel />
         ) : tab === "grafiek" ? (
           <Charts key={params.get("ex") ?? "x"} initial={params.get("ex")} />
         ) : tab === "records" ? (
@@ -267,6 +293,7 @@ function HistoryList() {
                         {e.sets.map((s, j) => (
                           <span key={j} className="rounded-md bg-surface-2 px-2 py-0.5 text-xs text-soft">
                             {ex?.tracking === "time" ? `${formatNumber(s.reps, 2)}s` : s.weight > 0 ? `${formatNumber(s.weight)}kg × ${s.reps}` : `${s.reps} reps`}
+                            {typeof s.rir === "number" ? ` @RIR ${s.rir}` : ""}
                           </span>
                         ))}
                       </div>
