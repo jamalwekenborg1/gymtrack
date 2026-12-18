@@ -99,6 +99,9 @@ export default function RecoveryPanel() {
             <button className="btn-primary mt-4 w-full py-3.5" onClick={() => startSleep()}>
               <Moon className="h-5 w-5" /> Ik ga slapen
             </button>
+            <Link href="/profiel#meldingen" className="mt-3 block text-center text-xs font-semibold text-lime">
+              {state.profile.reminders.sleep ? `Bedtijdmelding om ${state.profile.reminders.sleepTime}` : "Bedtijdmelding instellen"}
+            </Link>
           </>
         )}
       </section>

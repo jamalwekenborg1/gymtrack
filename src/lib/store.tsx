@@ -10,6 +10,7 @@ import type {
   PlanSlot,
   Profile,
   Program,
+  ReminderSettings,
   ProgramExercise,
   WorkoutLog,
 } from "./types";
@@ -18,6 +19,29 @@ import { getExercise } from "./exercises";
 import { uid } from "./utils";
 
 export const STORAGE_KEY = "gymtrack:v1";
+
+export const DEFAULT_REMINDERS: ReminderSettings = {
+  training: false,
+  trainingTime: "17:30",
+  sleep: false,
+  sleepTime: "22:30",
+  wake: false,
+  wakeTime: "07:30",
+};
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+function sanitizeReminders(raw: unknown): ReminderSettings {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<ReminderSettings>;
+  const t = (v: unknown, d: string) => (typeof v === "string" && TIME_RE.test(v) ? v : d);
+  return {
+    training: r.training === true,
+    trainingTime: t(r.trainingTime, DEFAULT_REMINDERS.trainingTime),
+    sleep: r.sleep === true,
+    sleepTime: t(r.sleepTime, DEFAULT_REMINDERS.sleepTime),
+    wake: r.wake === true,
+    wakeTime: t(r.wakeTime, DEFAULT_REMINDERS.wakeTime),
+  };
+}
 
 export const DEFAULT_PROFILE: Profile = {
   name: "",
@@ -33,6 +57,7 @@ export const DEFAULT_PROFILE: Profile = {
   vibration: true,
   strengthGoals: [],
   bodyweightTarget: null,
+  reminders: DEFAULT_REMINDERS,
 };
 
 export const DEFAULT_STATE: AppState = {
@@ -104,7 +129,7 @@ function sanitize(raw: unknown): AppState {
   const plan = Array.isArray(r.plan) && r.plan.length === 7 ? r.plan : DEFAULT_STATE.plan;
   return {
     version: 1,
-    profile: { ...DEFAULT_PROFILE, ...(r.profile ?? {}) },
+    profile: { ...DEFAULT_PROFILE, ...(r.profile ?? {}), reminders: sanitizeReminders(r.profile?.reminders) },
     customPrograms: Array.isArray(r.customPrograms) ? r.customPrograms : [],
     activeProgramId: r.activeProgramId ?? null,
     plan,

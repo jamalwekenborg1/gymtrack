@@ -182,6 +182,18 @@ export interface Profile {
   vibration: boolean;
   strengthGoals: StrengthGoal[];
   bodyweightTarget: number | null;
+  reminders: ReminderSettings;
+}
+
+export interface ReminderSettings {
+  training: boolean;
+  /** HH:MM */
+  trainingTime: string;
+  sleep: boolean;
+  sleepTime: string;
+  /** Herinnering 's ochtends als de slaaptimer nog loopt */
+  wake: boolean;
+  wakeTime: string;
 }
 
 export interface PlanSlot {

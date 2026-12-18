@@ -1,5 +1,5 @@
 /* GymTrack service worker – offline-ondersteuning */
-const CACHE = "gymtrack-v2";
+const CACHE = "gymtrack-v3";
 const SCOPE = new URL(self.registration.scope).pathname; // bijv. "/" of "/gymtrack/"
 const PAGES = ["", "bibliotheek/", "schemas/", "training/", "voortgang/", "profiel/", "planning/", "schemas/bekijk/", "schemas/bewerk/"];
 const PRECACHE = [...PAGES.map((p) => SCOPE + p), SCOPE + "manifest.webmanifest", SCOPE + "icons/icon-192.png", SCOPE + "icons/icon-512.png"];
@@ -61,5 +61,21 @@ self.addEventListener("fetch", (event) => {
         }
         return new Response("Offline", { status: 503, statusText: "Offline" });
       })
+  );
+});
+
+// Tik op een melding: bestaand venster focussen en naar de juiste pagina gaan
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || SCOPE, self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if (c.url.startsWith(self.location.origin + SCOPE) && "focus" in c) {
+          return c.focus().then((w) => (w && "navigate" in w ? w.navigate(target) : w));
+        }
+      }
+      return self.clients.openWindow(target);
+    })
   );
 });

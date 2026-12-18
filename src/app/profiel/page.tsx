@@ -22,6 +22,7 @@ import {
   Vibrate,
 } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
+import ReminderSettings from "@/components/ReminderSettings";
 import Loading from "@/components/Loading";
 import { useStore, STORAGE_KEY } from "@/lib/store";
 import { EXERCISES, getExercise, LEVEL_NAME } from "@/lib/exercises";
@@ -331,6 +332,8 @@ export default function ProfilePage() {
           <Toggle icon={<Volume2 className="h-4 w-4" />} label="Geluid bij einde rust" on={p.sound} onChange={(v) => update({ sound: v })} />
           <Toggle icon={<Vibrate className="h-4 w-4" />} label="Trillen bij einde rust" on={p.vibration} onChange={(v) => update({ vibration: v })} />
         </section>
+
+        <ReminderSettings />
 
         {/* App */}
         <section className="card p-4">

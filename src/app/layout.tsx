@@ -5,6 +5,7 @@ import { StoreProvider } from "@/lib/store";
 import BottomNav from "@/components/BottomNav";
 import RestTimerBar from "@/components/RestTimerBar";
 import ServiceWorker from "@/components/ServiceWorker";
+import ReminderScheduler from "@/components/ReminderScheduler";
 import ActiveWorkoutBanner from "@/components/ActiveWorkoutBanner";
 import { BASE } from "@/lib/basePath";
 
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <RestTimerBar />
           <BottomNav />
           <ServiceWorker />
+          <ReminderScheduler />
         </StoreProvider>
       </body>
     </html>
