@@ -94,7 +94,7 @@ export default function RestTimerBar() {
             <Timer className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <div className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted">
               {finished ? "Rust voorbij – volgende set!" : rest.label ? `Rust · ${rest.label}` : "Rusttimer"}
             </div>
             <div data-testid="rest-remaining" className="font-display text-2xl font-bold tabular-nums leading-none">

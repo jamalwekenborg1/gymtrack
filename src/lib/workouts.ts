@@ -39,6 +39,9 @@ export const WORKOUTS: Program[] = [
   workout("w-benen-volume", "Benen: spieropbouw", "fitness", "gemiddeld", 55, "Veel volume voor quads, hamstrings, billen en kuiten.", [
     ["hack-squat", 4, "10"], ["leg-press", 3, "12"], ["leg-extension", 3, "15"], ["leg-curl", 3, "12"], ["hip-thrust", 3, "10"], ["seated-calf-raise", 4, "15"],
   ]),
+  workout("w-benen-sprong", "Benen & sprongkracht", "fitness", "gemiddeld", 50, "Eerst explosieve sprongen, daarna kracht en volume op de machines.", [
+    ["vertical-jump", 4, "5", 90], ["leg-press", 4, "8-12"], ["leg-extension", 3, "10-15"], ["seated-leg-curl", 3, "10-12"], ["standing-calf-raise", 4, "12-15"],
+  ]),
   workout("w-schouders-armen", "Schouders & armen", "fitness", "gemiddeld", 50, "Overhead press, delts en een armen-finisher.", [
     ["overhead-press", 4, "6-8"], ["lateral-raise", 4, "12-15"], ["reverse-pec-deck", 3, "15"], ["incline-db-curl", 3, "12"], ["skull-crusher", 3, "10"], ["cable-curl", 2, "15"],
   ]),

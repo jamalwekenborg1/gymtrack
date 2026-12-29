@@ -18,6 +18,26 @@ const norm = (s: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
+/** Engelse spiernamen, zodat bijv. "calf raise" of "chest press" ook vindt */
+const MUSCLE_EN: Record<string, string> = {
+  chest: "chest pecs",
+  shoulders: "shoulders delts",
+  biceps: "biceps arms",
+  triceps: "triceps arms",
+  forearms: "forearms grip",
+  abs: "abs core",
+  obliques: "obliques core",
+  quads: "quads quadriceps legs",
+  traps: "traps",
+  lats: "lats back",
+  lowerback: "lower back",
+  glutes: "glutes",
+  hamstrings: "hamstrings legs",
+  calves: "calf calves",
+  adductors: "adductors",
+  hipflexors: "hip flexors",
+};
+
 const index = new Map<string, string>();
 function haystack(e: Exercise) {
   let h = index.get(e.id);
@@ -28,6 +48,7 @@ function haystack(e: Exercise) {
         GROUP_NAME[e.group],
         ...e.primary.map((m) => MUSCLE_NAME[m]),
         ...e.secondary.map((m) => MUSCLE_NAME[m]),
+        ...e.primary.map((m) => MUSCLE_EN[m] ?? ""),
         ...e.equipment,
         ...e.gear.map((g) => GEAR_NAME[g]),
       ].join(" ")
