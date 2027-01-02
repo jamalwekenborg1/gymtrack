@@ -34,6 +34,7 @@ import Loading from "@/components/Loading";
 import Sheet from "@/components/Sheet";
 import ExercisePicker from "@/components/ExercisePicker";
 import ExerciseImage from "@/components/ExerciseImage";
+import ExercisePhoto from "@/components/ExercisePhoto";
 import { getExercise } from "@/lib/exercises";
 import { detectPRs, lastSetsFor, lastSessionFor, logVolume, logSetCount, type NewPR } from "@/lib/stats";
 import { formatDuration, formatNumber, parseNum, uid, weekdayIndex, formatClock, formatDate } from "@/lib/utils";
@@ -322,7 +323,8 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
     isTime ? `${formatNumber(s.reps, 2)} s` : s.weight > 0 ? `${formatNumber(s.weight)} kg × ${s.reps}` : `${s.reps} reps`;
 
   return (
-    <main>
+    // Extra ruimte onderaan zodat niets achter de rusttimer verdwijnt
+    <main className={state.rest ? "pb-28" : undefined}>
       <header className="safe-top sticky top-0 z-20 bg-bg/90 px-4 pb-3 pt-3 backdrop-blur-xl">
         <div className="flex items-center gap-2">
           <button onClick={() => router.push("/")} className="rounded-full bg-surface-2 p-2.5 text-soft" aria-label="Training minimaliseren">
@@ -521,6 +523,8 @@ function ActiveWorkoutView({ onFinished }: { onFinished: (log: WorkoutLog, prs: 
               </button>
             </div>
           </section>
+
+          {we.sets.some((s) => s.done) && <ExercisePhoto workoutId={w.id} exerciseId={ex.id} title={ex.name} />}
 
           {isLast && (
             <textarea
@@ -759,11 +763,14 @@ function Summary({ log, prs, onClose }: { log: WorkoutLog; prs: NewPR[]; onClose
         {log.exercises.map((e) => {
           const ex = getExercise(e.exerciseId);
           return (
-            <div key={e.exerciseId} className="flex items-center justify-between gap-2 p-3 text-sm">
-              <span className="truncate font-semibold">{ex?.name}</span>
-              <span className="shrink-0 text-muted">
-                {e.sets.length} sets · {ex?.tracking === "time" ? `${formatNumber(Math.max(...e.sets.map((s) => s.reps)), 2)}s` : `${Math.max(...e.sets.map((s) => s.weight))} kg`}
-              </span>
+            <div key={e.exerciseId} className="flex items-center gap-3 p-3 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-semibold">{ex?.name}</div>
+                <div className="text-xs text-muted">
+                  {e.sets.length} sets · {ex?.tracking === "time" ? `${formatNumber(Math.max(...e.sets.map((s) => s.reps)), 2)}s` : `${Math.max(...e.sets.map((s) => s.weight))} kg`}
+                </div>
+              </div>
+              <ExercisePhoto workoutId={log.id} exerciseId={e.exerciseId} title={ex?.name ?? "Oefening"} variant="inline" />
             </div>
           );
         })}

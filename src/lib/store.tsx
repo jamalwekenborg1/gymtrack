@@ -17,6 +17,7 @@ import type {
 import { PROGRAMS } from "./programs";
 import { getExercise } from "./exercises";
 import { uid } from "./utils";
+import { clearPhotos, deleteWorkoutPhotos } from "./photos";
 
 export const STORAGE_KEY = "gymtrack:v1";
 
@@ -364,14 +365,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       rest: null,
       history: log.exercises.length ? [...s.history, log].sort((a, b) => a.startedAt - b.startedAt) : s.history,
     }));
+    // Foto's van oefeningen die niet in de opgeslagen training staan opruimen
+    deleteWorkoutPhotos(log.id, log.exercises.map((e) => e.exerciseId));
     return log.exercises.length ? log : null;
   }, []);
 
   const discardWorkout = useCallback(() => {
+    const w = stateRef.current.activeWorkout;
+    if (w) deleteWorkoutPhotos(w.id);
     setState((s) => ({ ...s, activeWorkout: null, rest: null }));
   }, []);
 
   const deleteLog = useCallback((id: string) => {
+    deleteWorkoutPhotos(id);
     setState((s) => ({ ...s, history: s.history.filter((l) => l.id !== id) }));
   }, []);
 
@@ -449,6 +455,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetAll = useCallback(() => {
+    clearPhotos();
     setState(DEFAULT_STATE);
   }, []);
 

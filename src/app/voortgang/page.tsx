@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Trophy, Trash2, ChevronDown, Clock, Dumbbell, ChartLine, History, Search, Settings, TrendingUp } from "lucide-react";
+import { Trophy, Trash2, ChevronDown, Clock, Dumbbell, ChartLine, History, Search, Settings, TrendingUp, Camera } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import Loading from "@/components/Loading";
 import ExerciseImage from "@/components/ExerciseImage";
+import ExercisePhoto from "@/components/ExercisePhoto";
+import { useAllPhotos } from "@/lib/photos";
 import { LineChart, BarChart } from "@/components/Charts";
 import OverloadPanel from "@/components/OverloadPanel";
 import RecoveryPanel from "@/components/RecoveryPanel";
@@ -256,6 +258,7 @@ function Badge({ children, muted }: { children: React.ReactNode; muted?: boolean
 function HistoryList() {
   const { state, deleteLog } = useStore();
   const [open, setOpen] = useState<string | null>(null);
+  const photos = useAllPhotos();
   const logs = [...state.history].sort((a, b) => b.startedAt - a.startedAt);
   return (
     <ul className="mt-4 space-y-2">
@@ -278,6 +281,11 @@ function HistoryList() {
                     <Dumbbell className="h-3 w-3" /> {logSetCount(l)} sets
                   </span>
                   <span>{formatNumber(logVolume(l), 0)} kg</span>
+                  {photos.some((p) => p.workoutId === l.id) && (
+                    <span className="flex items-center gap-1 text-lime" aria-label="Met foto's">
+                      <Camera className="h-3 w-3" /> {photos.filter((p) => p.workoutId === l.id).length}
+                    </span>
+                  )}
                 </div>
               </div>
               <ChevronDown className={`h-5 w-5 text-muted transition ${isOpen ? "rotate-180" : ""}`} />
@@ -287,16 +295,19 @@ function HistoryList() {
                 {l.exercises.map((e, i) => {
                   const ex = getExercise(e.exerciseId);
                   return (
-                    <div key={i} className="border-b border-line py-2 last:border-0">
-                      <div className="text-sm font-semibold">{ex?.name}</div>
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        {e.sets.map((s, j) => (
-                          <span key={j} className="rounded-md bg-surface-2 px-2 py-0.5 text-xs text-soft">
-                            {ex?.tracking === "time" ? `${formatNumber(s.reps, 2)}s` : s.weight > 0 ? `${formatNumber(s.weight)}kg × ${s.reps}` : `${s.reps} reps`}
-                            {typeof s.rir === "number" ? ` @RIR ${s.rir}` : ""}
-                          </span>
-                        ))}
+                    <div key={i} className="flex items-center gap-3 border-b border-line py-2 last:border-0">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold">{ex?.name}</div>
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          {e.sets.map((s, j) => (
+                            <span key={j} className="rounded-md bg-surface-2 px-2 py-0.5 text-xs text-soft">
+                              {ex?.tracking === "time" ? `${formatNumber(s.reps, 2)}s` : s.weight > 0 ? `${formatNumber(s.weight)}kg × ${s.reps}` : `${s.reps} reps`}
+                              {typeof s.rir === "number" ? ` @RIR ${s.rir}` : ""}
+                            </span>
+                          ))}
+                        </div>
                       </div>
+                      <ExercisePhoto workoutId={l.id} exerciseId={e.exerciseId} title={ex?.name ?? "Oefening"} variant="inline" />
                     </div>
                   );
                 })}

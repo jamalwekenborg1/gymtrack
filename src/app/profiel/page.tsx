@@ -368,7 +368,7 @@ export default function ProfilePage() {
         {/* Data */}
         <section className="card p-4">
           <h2 className="mb-1 font-display text-lg font-bold uppercase italic">Gegevens</h2>
-          <p className="mb-3 text-xs text-muted">Alles wordt lokaal op dit apparaat opgeslagen. Maak regelmatig een back-up.</p>
+          <p className="mb-3 text-xs text-muted">Alles wordt lokaal op dit apparaat opgeslagen. Maak regelmatig een back-up. Foto&apos;s bij oefeningen blijven op dit apparaat en zitten niet in de back-up.</p>
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-ghost text-sm" onClick={exportData}>
               <Download className="h-4 w-4" /> Exporteren
@@ -391,7 +391,7 @@ export default function ProfilePage() {
           <button
             className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-danger/40 py-3 text-sm font-semibold text-danger"
             onClick={() => {
-              if (window.confirm("Weet je het zeker? Al je trainingen, schema's en instellingen worden verwijderd.")) resetAll();
+              if (window.confirm("Weet je het zeker? Al je trainingen, schema's, foto's en instellingen worden verwijderd.")) resetAll();
             }}
           >
             <RotateCcw className="h-4 w-4" /> Alle gegevens wissen
